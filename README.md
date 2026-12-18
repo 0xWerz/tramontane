@@ -15,6 +15,10 @@ bun run play
 
 Then open http://localhost:4178/play.html.
 
+## Putting it online
+
+Every push to `main` goes live: GitHub tests it, builds it and deploys it to https://tramontane.werz.xyz (see `.github/workflows/deploy.yml`). A push that fails its tests or its build is not deployed.
+
 ## What is where
 
 - `src/`: the game. `src/engine` draws, `src/game` plays, `src/sim` is the car's physics, `src/shaders` runs on the graphics chip.
