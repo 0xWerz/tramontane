@@ -17,7 +17,9 @@ permissions:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    # A Mac, like the one the car was tuned on. The car's physics is sensitive enough that Bun on Linux, which uses the system's maths library, brakes 5 m
+    # longer than Bun on a Mac or Chrome anywhere (Chrome brings its own maths library), and the physics tests are written to the car as players get it.
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
