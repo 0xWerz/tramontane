@@ -1,0 +1,8 @@
+// Two or more builds against each other, fairly, on a machine that may be busy: short bursts in turn, and only the quiet ones count. usage: versus.mjs dist dist-next [--at 900,2300] [--rounds 14]
+const a = process.argv.slice(2), opt = (k, d) => { const i = a.indexOf('--' + k); return i < 0 ? d : a.splice(i, 2)[1]; }, at = opt('at', '900,2300').split(',').map(Number), rounds = +opt('rounds', 14), R = [];
+const within = (p, n = 30000) => { let t; return Promise.race([p.finally(() => clearTimeout(t)), new Promise(() => { t = setTimeout(() => { console.log('a step took too long, stopping'); process.exit(1); }, n); })]); };
+for (const [i, d] of a.entries()) { process.env.DIST = d; const { open } = await import('./film/rig.mjs?' + i); R.push({ d, r: await within(open(2560, 1440, 1, at[0])), all: [] }); }
+for (const s of at) { for (const q of R) { q.t = []; await within(q.r.p.evaluate(async s => { const T = window.tr, g = T.device.queue; T.car.place(s); T.drive = c => T.pilot(c, T.track, .8); T.burst = async n => { const w = [], t = performance.now(); for (let i = 0; i < n; i++) { T.run(1); w.push(g.onSubmittedWorkDone()); if (w.length > 2) await w.shift(); } await Promise.all(w); return (performance.now() - t) / n; }; await T.burst(40); }, s)); }
+  for (let k = 0; k < rounds; k++) for (const q of R) q.t.push(await within(q.r.p.evaluate(async () => { await window.tr.burst(4); return window.tr.burst(16); })));
+  for (const q of R) { q.t.sort((x, y) => x - y); q.ms = q.t[Math.floor(rounds * .15)]; q.all.push(q.ms); } console.log(`at ${s}: ` + R.map(q => `${q.d.split('/').pop()} ${q.ms.toFixed(2)} ms (${(1000 / q.ms).toFixed(0)} fps; middle ${q.t[rounds >> 1].toFixed(1)})`).join('  |  ')); }
+for (const q of R) await q.r.b.close(); process.exit(0);

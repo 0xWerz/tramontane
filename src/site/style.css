@@ -1,0 +1,111 @@
+/* Colours are sampled from the game: haze from its sky, hedge from its verges, paint from its road markings, rust from its car. */
+@font-face { font-family: Overpass; src: url(/site/overpass.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+:root { --haze: #d3dad6; --glow: #e3e1d8; --hedge: #1d2a1e; --moss: #4d5b42; --tarmac: #43484c; --paint: #efece0; --rust: #8e3516; --edge: clamp(20px, 4.4vw, 72px); color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: var(--haze); scroll-padding-top: 0; }
+body { margin: 0; color: var(--hedge); background: var(--haze); font: 400 clamp(17px, 1.2vw, 20px)/1.5 Overpass, 'Helvetica Neue', Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+h1, h2, p, dl, dd { margin: 0; }
+p, dd { text-wrap: pretty; }
+h2 { font-size: clamp(38px, 5.4vw, 88px); font-weight: 750; line-height: .98; letter-spacing: -.028em; text-wrap: balance; }
+img, video { display: block; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--rust); outline-offset: 4px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.skip { position: fixed; z-index: 30; left: 12px; top: -80px; padding: 12px 18px 9px; background: var(--hedge); color: var(--paint); border-radius: 6px; }
+.skip:focus { top: 12px; }
+
+/* Buttons are road signs: a green plate with a painted line just inside the edge. */
+.plate { display: inline-block; padding: 15px 26px 11px; border: 0; border-radius: 9px; background: var(--hedge); color: var(--paint); box-shadow: inset 0 0 0 3px var(--hedge), inset 0 0 0 5px var(--paint); font: 700 19px/1.15 Overpass, 'Helvetica Neue', Arial, sans-serif; text-decoration: none; cursor: pointer; transition: background .15s; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.plate:hover { background: #2c4a30; box-shadow: inset 0 0 0 3px #2c4a30, inset 0 0 0 5px var(--paint); }
+.plate:active, .plate.down { background: var(--rust); box-shadow: inset 0 0 0 3px var(--rust), inset 0 0 0 5px var(--paint); }
+
+.bar { position: fixed; z-index: 20; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: 18px var(--edge); pointer-events: none; }
+.bar a { pointer-events: auto; }
+.bar-name { padding: 6px 0 0; font-weight: 750; font-size: 22px; letter-spacing: -.02em; text-decoration: none; opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
+.bar.named .bar-name { opacity: 1; visibility: visible; }
+.bar.light .bar-name { color: var(--paint); }
+.bar.gone, .bar.gone .bar-name { visibility: hidden; opacity: 0; }
+
+/* The opening drive */
+.film { position: relative; height: 840vh; }
+.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--glow); }
+.shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; }
+#idle, #scout, #reel { opacity: 0; transition: opacity .3s; }
+#idle.on, #scout.on, #reel.on { opacity: 1; }
+.opening { position: absolute; inset: 0 0 auto; padding: clamp(26px, 6.6vh, 80px) 140px 0; text-align: center; }
+.opening h1 { font-size: clamp(34px, 4.1vw, 68px); font-weight: 750; letter-spacing: -.03em; line-height: 1; text-wrap: balance; }
+.opening p { margin-top: 12px; font-size: clamp(17px, 1.35vw, 22px); font-weight: 500; }
+.opening .nudge { position: fixed; left: 0; right: 0; bottom: 26px; color: var(--paint); font-weight: 600; text-shadow: 0 1px 10px #2a241dcc, 0 0 2px #2a241d99; }
+.notes p { position: absolute; left: var(--edge); bottom: clamp(26px, 6vh, 64px); max-width: 17em; color: var(--paint); font-size: clamp(22px, 2.15vw, 34px); font-weight: 600; line-height: 1.2; letter-spacing: -.012em; opacity: 0; text-shadow: 0 1px 3px #1b2413aa, 0 2px 24px #1b2413; text-wrap: balance; }
+.stage::after { content: ''; position: absolute; inset: auto auto 0 0; width: 62%; height: 46%; background: radial-gradient(at 0 100%, #1b2413b8, #1b241300 68%); opacity: var(--dusk, 0); pointer-events: none; }
+.notes { position: relative; z-index: 2; height: 100%; pointer-events: none; }
+.haze { position: absolute; z-index: 3; inset: 0; background: linear-gradient(#e3e1d800, #e3e1d8 88%); opacity: 0; pointer-events: none; }
+
+/* The road */
+.road { display: grid; grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr); gap: 0 clamp(28px, 4vw, 72px); padding: clamp(92px, 12vh, 150px) var(--edge) 13vh; background: linear-gradient(var(--glow), var(--haze) 420px); }
+.road h2 { font-size: clamp(38px, 4.7vw, 78px); }
+.road-head { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: end; padding-bottom: clamp(26px, 4vh, 56px); }
+.road-head p { max-width: 30em; padding-bottom: .4em; }
+.road-view { position: relative; aspect-ratio: 16 / 9; max-height: 56vh; width: 100%; border-radius: 4px; overflow: hidden; background: #b9c3b8; }
+.road-view > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#lap { opacity: 0; } #lap.on { opacity: 1; }
+.road-map { position: relative; min-height: 0; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+#map:active { cursor: grabbing; }
+#map text { font: 600 17px Overpass, sans-serif; fill: var(--hedge); }
+#map .spot { cursor: pointer; } #map .spot:hover text { text-decoration: underline; }
+.road-read { grid-column: 1 / -1; padding-top: 20px; font-size: clamp(22px, 2vw, 32px); font-weight: 600; letter-spacing: -.012em; font-variant-numeric: tabular-nums; min-height: 2.2em; }
+.road-hills { grid-column: 1 / -1; position: relative; height: clamp(84px, 13vh, 132px); }
+#hills { position: absolute; inset: 0 0 18px; width: 100%; height: calc(100% - 18px); }
+#along { position: absolute; left: -11px; right: -11px; bottom: 0; width: calc(100% + 22px); height: 40px; margin: 0; background: none; appearance: none; -webkit-appearance: none; cursor: grab; }
+#along::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: var(--hedge); }
+#along::-moz-range-track { height: 5px; border-radius: 3px; background: var(--hedge); }
+#along::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 34px; margin-top: -14.5px; border-radius: 5px; background: var(--rust); border: 3px solid var(--paint); box-shadow: 0 0 0 2px var(--hedge); }
+#along::-moz-range-thumb { width: 16px; height: 28px; border-radius: 5px; background: var(--rust); border: 3px solid var(--paint); box-shadow: 0 0 0 2px var(--hedge); }
+
+/* Practice pad */
+.pad { position: relative; height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; background: #5b5751; color: var(--paint); }
+#tarmac { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+.pad-talk { position: absolute; left: 0; bottom: 0; padding: 120px 18vw clamp(36px, 8vh, 84px) var(--edge); background: radial-gradient(110% 100% at 0 100%, #23211ee6, #23211ea8 42%, #23211e00 74%); }
+.pad-talk h2 { max-width: 8em; }
+.pad-talk p { max-width: 29em; margin: 20px 0 28px; }
+.pad-live { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; align-items: end; gap: 24px; padding: 0 var(--edge) clamp(28px, 5vh, 56px); pointer-events: none; }
+.pad-live button { pointer-events: auto; } .pad-live[hidden], .pad-touch[hidden], .pad-talk[hidden] { display: none; }
+.pad-angle { text-shadow: 0 1px 12px #23211e; } .pad-angle output { display: block; font-size: clamp(72px, 10vw, 168px); font-weight: 750; line-height: .85; letter-spacing: -.045em; font-variant-numeric: tabular-nums; } .pad-angle span { font-size: clamp(17px, 1.5vw, 24px); font-weight: 600; }
+.pad-touch { position: absolute; inset: auto 0 150px; display: flex; justify-content: center; gap: 12px; }
+.pad-touch button { flex: 0 1 112px; height: 76px; padding-top: 6px; border: 3px solid var(--paint); border-radius: 12px; background: #23211e99; color: var(--paint); font: 700 18px Overpass, sans-serif; touch-action: none; -webkit-user-select: none; user-select: none; }
+
+/* Engine */
+.rev { position: relative; height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; background: #cfc7b6; }
+.rev-shot { position: absolute; left: 50%; top: 50%; width: max(100vw, 177.78vh); aspect-ratio: 16 / 9; translate: -50% -50%; }
+.rev-shot img { width: 100%; height: 100%; }
+.flame { position: absolute; width: 4.2%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, #fff3c8 0 12%, #ff9a3cdd 26%, #e2470f77 48%, #e2470f00 70%); opacity: 0; mix-blend-mode: screen; pointer-events: none; }
+.flame.a { left: 66.9%; top: 73.4%; } .flame.b { left: 66.9%; top: 76.7%; }
+.rev-talk { position: absolute; left: var(--edge); top: 15vh; width: min(34vw, 30em); }
+.rev-talk::before { content: ''; position: absolute; z-index: -1; inset: -110px -150px -120px calc(var(--edge) * -2); background: radial-gradient(closest-side, #ece7daf2, #ece7dacc 48%, #ece7da00); }
+.rev-talk { z-index: 1; }
+.rev-talk p { margin: 18px 0 28px; } .rev-talk .rev-read { margin: 22px 0 0; min-height: 1.5em; font-size: clamp(22px, 2vw, 32px); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Before you set off */
+.ready { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr); gap: 56px clamp(40px, 7vw, 130px); padding: 16vh var(--edge); }
+.keys { grid-row: span 2; display: grid; gap: 26px; } .keys div { display: grid; grid-template-columns: 210px 1fr; gap: 24px; align-items: center; }
+.keys dd { font-size: clamp(18px, 1.5vw, 24px); line-height: 1.35; }
+kbd { display: inline-grid; place-items: center; min-width: 44px; height: 44px; margin-right: 6px; padding: 5px 10px 0; border-radius: 7px; background: var(--paint); box-shadow: 0 3px 0 #a9ada0, 0 0 0 1px #a9ada0; font: 650 17px Overpass, sans-serif; } kbd.wide { min-width: 188px; }
+.needs { align-self: end; display: grid; gap: 14px; max-width: 30em; } #can { font-weight: 650; }
+
+/* The way in */
+.end { position: relative; height: 100vh; height: 100svh; min-height: 560px; overflow: hidden; background: var(--glow); }
+.end a { position: absolute; inset: 0; display: block; text-decoration: none; } .end a:focus-visible { outline-offset: -10px; outline-width: 5px; }
+.end .shot { object-position: 50% 100%; } #end-loop { opacity: 0; transition: opacity .3s; } #end-loop.on { opacity: 1; }
+.end-talk { position: absolute; inset: clamp(40px, 9vh, 104px) 24px auto; display: grid; justify-items: center; gap: 24px; text-align: center; } .end-talk strong { font-size: clamp(36px, 4.6vw, 76px); font-weight: 750; line-height: 1; letter-spacing: -.03em; text-wrap: balance; }
+.end a:hover .plate { background: #2c4a30; box-shadow: inset 0 0 0 3px #2c4a30, inset 0 0 0 5px var(--paint); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 48px; padding: 30px var(--edge) 34px; background: var(--hedge); color: #c9cfbf; font-size: 15px; } footer a { text-underline-offset: 3px; } footer a:hover { color: var(--paint); } footer :focus-visible { outline-color: var(--paint); }
+
+@media (max-width: 900px) {
+  .road { display: block; } .road-head { display: block; } .road-head p { margin-top: 18px; } .road-map { height: 92vw; margin: 34px 12px 0; }
+  .ready { display: block; } .keys { margin: 40px 0 48px; } .keys div { grid-template-columns: 1fr; gap: 10px; }
+  .pad-talk { padding-right: var(--edge); } .rev-talk { width: auto; right: var(--edge); top: 12vh; max-width: 24em; } .opening { padding-inline: 24px; padding-top: 92px; } .notes p { max-width: none; right: var(--edge); }
+  .stage::after { width: 100%; }
+}
+@media (max-aspect-ratio: 4/5) { .rev-shot { height: 100%; width: auto; left: auto; right: -2%; translate: 0 -50%; } .rev-shot { height: 80%; top: auto; bottom: 0; translate: none; -webkit-mask-image: linear-gradient(#0000, #000 34%); mask-image: linear-gradient(#0000, #000 34%); } .rev { background: #dfddd3; } .shot { object-position: 50% 50%; } .pad-live { padding-bottom: 30px; } }
+@media (prefers-reduced-motion: reduce) { .film { height: 560vh; } #idle, #scout, #reel, .plate, .bar-name, #end-loop { transition: none; } }

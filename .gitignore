@@ -1,0 +1,16 @@
+# Installed packages and build output
+node_modules
+dist
+dist-*
+.wrangler
+.publish
+
+# Raw downloads, in-between files, screenshots and films: large, and rebuilt or re-downloaded by the tools
+art/*
+!art/plants.json
+video
+
+# Scratch files and system clutter
+tools/_*.mjs
+__pycache__
+.DS_Store

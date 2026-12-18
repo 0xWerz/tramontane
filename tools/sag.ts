@@ -1,0 +1,1 @@
+import { slide } from './slide'; for (const v of [50, 60, 75, 90, 110]) { const r = slide(v, 'hold', true, 1, 5); console.log(`${String(v).padStart(3)} km/h, key held: ${[.6, .8, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5].map(t => Math.abs(r.a[Math.min(r.a.length - 1, Math.round(t * 120))]).toFixed(0).padStart(3)).join(' ')} deg | ends at ${r.s[599].toFixed(0)} km/h`); }

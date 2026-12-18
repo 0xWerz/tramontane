@@ -1,0 +1,10 @@
+// A simulated person: sees the slide 0.2 s late, steers into it and feathers the throttle. On a keyboard both are simply on or off.
+import { Car, type Drive } from '../src/game/car';
+const zero = new Proxy({}, { get: () => 0 }), one = new Proxy({}, { get: () => 1 }), strip = () => ({ n: 1e9, step: 2, at: 0, lat: 0, nearest(_x: number, z: number) { this.at = z / 2; this.lat = 0; return this; }, height: () => 0, lerp: (a: any) => a[0], x: zero, y: zero, z: zero, tx: zero, tz: one, grade: zero, bank: zero, k: zero }) as any, dt = 1 / 120, yaw = (c: Car) => c.w[0] * c.R[3] + c.w[1] * c.R[4] + c.w[2] * c.R[5];
+export function drift(v: number, keys: boolean, target = .42, delay = .2) {
+  const K = (o: Partial<Drive> = {}): Drive => ({ throttle: 0, brake: 0, steer: 0, hand: false, analog: !keys, ...o }), c = new Car(strip(), { height: () => 0 } as any); for (let i = 0; i < 9000 && c.speed * 3.6 < v; i++) c.step(dt, K({ throttle: 1 })); const log: [number, number][] = [], lag = Math.round(delay / dt); let held = 0, best = 0, max = 0, spin = false;
+  for (let i = 0; i < 120 * 8; i++) { const t = i * dt; log.push([c.beta, -yaw(c)]); const [b, r] = log[Math.max(0, log.length - 1 - lag)], d = K(), go = v < 60 ? .55 : .42; // turning right: slide angle and rotation both read positive
+    if (t < go) { d.steer = 1; d.hand = t > .1 && t < go - .05; } else { const a = Math.abs(b), want = 6.5 / Math.max(c.speed, 6), s = (target - a) * 1.9 + (want - Math.abs(r)) * .75; d.steer = (keys ? (Math.abs(s) < .2 ? 0 : Math.sign(s)) : Math.max(-1, Math.min(1, s))) * (Math.sign(b) === 0 ? 1 : -Math.sign(b) * -1 * (b < 0 ? 1 : 1)); if (b < 0) d.steer = Math.abs(d.steer) * Math.sign(s); else d.steer = -Math.abs(d.steer) * Math.sign(s) * -1; const th = .74 + (target - a) * 1.1; d.throttle = keys ? +(th > .62) : Math.max(.15, Math.min(1, th)); }
+    c.step(dt, d); const a = Math.abs(c.beta) * 57.3; max = Math.max(max, a); if (a > 80) { spin = true; break; } if (a > 11 && c.speed > 4) { held += dt; best = Math.max(best, held); } else held = 0; }
+  return { best, max, spin, v: c.speed * 3.6 };
+}

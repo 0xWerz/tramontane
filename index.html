@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tramontane, a driving game for your browser</title>
+<meta name="description" content="One car and 5.35 km of empty country road. Tramontane is a driving game that runs in your browser.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Tramontane"><meta property="og:url" content="https://tramontane.werz.xyz/">
+<meta property="og:title" content="Tramontane, a driving game for your browser"><meta property="og:description" content="One car and 5.35 km of empty country road. Tramontane is a driving game that runs in your browser.">
+<meta property="og:image" content="https://tramontane.werz.xyz/site/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="An orange 1970s coupe driving towards the camera on a country road">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#e3e1d8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d2a1e'/%3E%3Cpath d='M13 28L15 5h2l2 23z' fill='%23efece0'/%3E%3C/svg%3E">
+<link rel="preload" href="/site/overpass.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/src/site/style.css">
+</head>
+<body>
+<a class="skip" href="./play.html">Skip to the game</a>
+<header class="bar"><a class="bar-name" href="#top">Tramontane</a><a class="plate" href="./play.html">Play</a></header>
+
+<main>
+  <section class="film" id="top" aria-label="Introduction">
+    <div class="stage">
+      <img class="shot" id="poster" alt="A burnt orange 1970s coupé waits on an empty country road, facing the sun. The word Tramontane is painted on the tarmac behind it." src="/site/idle-wide.jpg">
+      <video class="shot" id="idle" muted loop playsinline aria-hidden="true" tabindex="-1"></video>
+      <video class="shot" id="reel" muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
+      <div class="opening" id="opening">
+        <h1><span class="hidden">Tramontane. </span>An empty road and a fast car</h1>
+        <p>A driving game that runs in your browser.</p>
+        <p class="nudge">Scroll to pull away</p>
+      </div>
+      <div class="notes">
+        <p data-from="86" data-to="121">5.35 km of open countryside that joins back up with itself.</p>
+        <p data-from="125" data-to="155">No traffic and nobody to beat, apart from your own best lap.</p>
+        <p data-from="159" data-to="196">Space is the handbrake. Hold it for a moment on the way into a bend and the back steps out.</p>
+        <p data-from="222" data-to="322">This slide is real. The game’s own tyre physics carried the car 133 metres sideways.</p>
+      </div>
+      <div class="haze" id="haze"></div>
+    </div>
+  </section>
+
+  <section class="road" id="road">
+    <div class="road-head">
+      <h2>Same road every time, so you learn it</h2>
+      <p>Hedges, stone walls, 23 corners and one long straight. Drag the car round the map to see what’s there.</p>
+    </div>
+    <div class="road-view"><img id="lap-still" src="/site/lap.jpg" alt="The view along the road from the chosen point"><video id="lap" muted playsinline preload="none" aria-hidden="true" tabindex="-1"></video></div>
+    <div class="road-map"><svg id="map" role="img" aria-label="Map of the circuit"></svg></div>
+    <div class="road-read"><p id="where" aria-live="off"></p></div>
+    <div class="road-hills"><svg id="hills" preserveAspectRatio="none" aria-hidden="true"></svg><input id="along" type="range" min="0" max="5350" step="10" value="2440" aria-label="Position on the lap"></div>
+  </section>
+
+  <section class="pad" id="pad" aria-label="Practice pad">
+    <canvas id="tarmac" tabindex="-1"></canvas>
+    <div class="pad-talk" id="pad-talk">
+      <h2>Try a slide right here</h2>
+      <p>This is the game’s car with the same weight, tyres and handbrake, seen from above. It’s drifting on its own until you take over.</p>
+      <button class="plate" id="take" type="button">Take the wheel</button>
+    </div>
+    <div class="pad-live" id="pad-live" hidden>
+      <p class="pad-angle"><output id="angle">0°</output><span id="held">Hold W or the up arrow to pull away</span></p>
+      <button class="plate quiet" id="leave" type="button">Stop driving</button>
+    </div>
+    <div class="pad-touch" id="pad-touch" hidden><button type="button" data-key="left">Left</button><button type="button" data-key="hand">Slide</button><button type="button" data-key="right">Right</button></div>
+  </section>
+
+  <section class="rev" id="rev" aria-label="Engine sound">
+    <div class="rev-shot" id="rev-shot"><img src="/site/rear.jpg" alt="The car from behind, low to the road, with its tail lights lit, chrome bumper and twin exhausts" loading="lazy"><i class="flame a"></i><i class="flame b"></i></div>
+    <div class="rev-talk">
+      <h2>Wake it up</h2>
+      <p>The engine is made from recordings of a real one. Turn your volume down a little first.</p>
+      <button class="plate" id="gas" type="button">Hold to rev</button>
+      <p class="rev-read"><output id="rpm" aria-live="off"></output></p>
+    </div>
+  </section>
+
+  <section class="ready" id="ready">
+    <h2>Before you set off</h2>
+    <dl class="keys">
+      <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Drive. The arrow keys work too. Full throttle through a slow bend swings the back out.</dd></div>
+      <div><dt><kbd class="wide">Shift</kbd></dt><dd>Nitro. It refills by itself, and faster while you drift.</dd></div>
+      <div><dt><kbd class="wide">Space</kbd></dt><dd>Handbrake. Tap it on the way into a fast bend to start a slide.</dd></div>
+      <div><dt><kbd>Z</kbd></dt><dd>Hold it to rewind when a corner goes wrong.</dd></div>
+      <div><dt><kbd>V</kbd></dt><dd>First person, with working gauges. C steps through the other cameras.</dd></div>
+      <div><dt><kbd class="wide">Drag or swipe</kbd></dt><dd>Look around with the mouse, or two fingers on the trackpad.</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Settings: car colour, volume, steering and camera.</dd></div>
+    </dl>
+    <div class="needs">
+      <p id="can">You need a computer with a keyboard and a current version of Chrome or Edge.</p>
+      <p>There’s nothing to install. The first visit downloads about 130 MB, so give it a moment on slow connections. It’s been tested in Chrome on a Mac.</p>
+    </div>
+  </section>
+
+  <section class="end" id="end" aria-label="Play">
+    <a href="./play.html" aria-label="Play Tramontane">
+      <img class="shot" id="end-still" alt="" src="/site/end-wide.jpg" loading="lazy"><video class="shot" id="end-loop" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>
+      <span class="end-talk"><strong>The engine’s already running</strong><span class="plate">Play Tramontane</span></span>
+    </a>
+  </section>
+</main>
+<footer><p>Every shot of the road and the car on this page was rendered by the game.</p><p>Car model by <a href="https://sketchfab.com/3d-models/0d9286ebb8cc426e993e1d398b874a34">Lexyc16</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), changed for this game. Plants, surfaces and sky by <a href="https://polyhaven.com">Poly Haven</a>. Engine recorded by <a href="https://freesound.org/s/754775/">Evan Boyerman</a>; tyres on the road by <a href="https://freesound.org/s/848759/">Tim Kahn</a>, poplar leaves by <a href="https://freesound.org/s/17508/">dobroide</a>, the church bell by <a href="https://freesound.org/s/646519/">kevp888</a> and the handbrake by <a href="https://freesound.org/s/758319/">Artninja</a> (all <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, edited for this game). Other sounds by Joseph Sardin, <a href="https://bigsoundbank.com">BigSoundBank</a>, and from public-domain recordings on Freesound. Lettering in <a href="https://overpassfont.org">Overpass</a>.</p></footer>
+<script type="module" src="/src/site/main.ts"></script>
+</body></html>

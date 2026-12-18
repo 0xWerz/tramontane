@@ -1,0 +1,6 @@
+"""Loudness, peak and harshness of recordings. Harshness: share of K-weighted energy in 2-5 kHz, where ears tire fastest."""
+import subprocess, sys, re, numpy as np
+for p in sys.argv[1:]:
+    x = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", p, "-ac", "1", "-ar", "48000", "-f", "f32le", "-"], capture_output=True, check=True).stdout, np.float32); r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", p, "-af", "ebur128=peak=true", "-f", "null", "-"], capture_output=True, text=True).stderr; g = lambda k: re.findall(k + r":\s+(-?[\d.]+|-inf)", r)[-1]
+    f = np.fft.rfftfreq(4096, 1 / 48000); kw = np.where(f > 1500, 2.5, 1.) * (f > 60); fr = [np.abs(np.fft.rfft(x[i:i + 4096] * np.hanning(4096))) ** 2 * kw for i in range(0, len(x) - 4096, 2048)]; S = sum(fr); band = (f > 2000) & (f < 5000); each = np.array([q[band].sum() / (q.sum() + 1e-12) for q in fr if q.sum() > 1e-3]); flat = np.exp(np.mean(np.log(S[(f > 100) & (f < 12000)] + 1e-12))) / np.mean(S[(f > 100) & (f < 12000)])
+    print(f"{p.split('/')[-1]:16} {len(x) / 48000:5.1f}s  loudness {g('I')} LUFS  range {g('LRA')} LU  true peak {g('Peak')} dB | 2-5k {S[band].sum() / S.sum() * 100:4.1f}% (worst tenth of moments {np.percentile(each, 90) * 100:4.1f}%)  >5k {S[f > 5000].sum() / S.sum() * 100:4.1f}%  hiss-like {flat * 100:4.1f}%")

@@ -1,0 +1,40 @@
+import { shader, type Gpu } from './gpu'; import skyS from '../shaders/sky.wgsl?raw'; import setupSrc from '../shaders/setup.wgsl?raw'; import { REF_DIRECT, REF_SUN, SUN_POWER, type Sky } from '../game/almanac';
+/** Keeps the sky picture the whole game is lit by in step with the hour and the weather. The photograph stays as it was loaded; what everything else reads is a copy relit from it (sky.wgsl),
+ * and from that copy come the blurred versions used for reflections and the nine numbers that say how much light arrives from each side. */
+export class Skylight {
+  /** The sky as it is now. Shaders read this where they used to read the photograph. */ readonly sky: GPUTexture; /** Light from each side of the sky, as the lighting shader wants it. */ sh: Float32Array; /** Counts up each time the light has been measured afresh. */ turn = 0;
+  private u: GPUBuffer[]; private data = new Float32Array(40); private ms: GPUTexture; private lut: GPUTexture[]; private small: GPUTexture; private P!: { lut: GPURenderPipeline; big: GPURenderPipeline; pre: GPUComputePipeline }; private groups!: { lut: GPUBindGroup[]; big: GPUBindGroup; small: GPUBindGroup; pre: GPUBindGroup[] }; private busy = false; private again = false; private sh0: Float32Array;
+  private constructor(private g: Gpu, private photo: GPUTexture, private env: GPUTexture, sh: Float32Array) {
+    const d = g.device, X = GPUTextureUsage, tex = (w: number, h: number, usage = X.RENDER_ATTACHMENT | X.TEXTURE_BINDING) => d.createTexture({ size: [w, h], format: 'rgba16float', usage });
+    this.sky = tex(photo.width, photo.height); this.lut = [tex(256, 128), tex(256, 128)]; this.small = tex(64, 32, X.RENDER_ATTACHMENT | X.COPY_SRC); this.ms = tex(64, 32); this.sh = this.sh0 = sh; this.u = [0, 1, 2].map(() => d.createBuffer({ size: 160, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+  }
+  static async make(g: Gpu, photo: GPUTexture, env: GPUTexture, sh: Float32Array) {
+    const s = new Skylight(g, photo, env, sh), d = g.device, m = await shader(d, 'sky', skyS), pre = await shader(d, 'setup', setupSrc), pipe = (entry: string) => d.createRenderPipeline({ layout: 'auto', vertex: { module: m, entryPoint: 'vs' }, fragment: { module: m, entryPoint: entry, targets: [{ format: 'rgba16float' }] } });
+    s.P = { lut: pipe('lut'), big: pipe('relight'), pre: d.createComputePipeline({ layout: 'auto', compute: { module: pre, entryPoint: 'prefilter' } }) };
+    const samp = d.createSampler({ addressModeU: 'repeat', minFilter: 'linear', magFilter: 'linear' }), bind = (p: GPURenderPipeline | GPUComputePipeline, r: GPUBindingResource[]) => d.createBindGroup({ layout: p.getBindGroupLayout(0), entries: r.map((resource, binding) => ({ binding, resource })) }), look = (u: GPUBuffer) => bind(s.P.big, [{ buffer: u }, photo.createView(), s.lut[0].createView(), s.lut[1].createView(), samp]);
+    const air = (u: GPUBuffer) => d.createBindGroup({ layout: s.P.lut.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: u } }, { binding: 4, resource: samp }, { binding: 5, resource: s.ms.createView() }] });
+    s.groups = { lut: [air(s.u[0]), air(s.u[2])], big: look(s.u[0]), small: look(s.u[1]), pre: [0, 1, 2, 3, 4, 5].map(k => { const u = d.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); g.queue.writeBuffer(u, 0, new Float32Array([k / 5, k ? 512 : 64, 0, 0])); return bind(s.P.pre, [s.sky.createView(), samp, env.createView({ baseMipLevel: k, mipLevelCount: 1 }), { buffer: u }]); }) };
+    // the clear air as it was when the photograph was taken: worked out once
+    const f = new Float32Array(40); f.set([...REF_SUN, 0, SUN_POWER, SUN_POWER, SUN_POWER, 0], 0); g.queue.writeBuffer(s.u[2], 0, f); const e = d.createCommandEncoder(); { const q = e.beginRenderPass({ colorAttachments: [{ view: s.ms.createView(), loadOp: 'clear', storeOp: 'store' }] }); q.setPipeline(pipe('ms')); q.draw(3); q.end(); } const r = e.beginRenderPass({ colorAttachments: [{ view: s.lut[1].createView(), loadOp: 'clear', storeOp: 'store' }] }); r.setPipeline(s.P.lut); r.setBindGroup(0, s.groups.lut[1]); r.draw(3); r.end(); g.queue.submit([e.finish()]);
+    return s;
+  }
+  /** Relights the sky for this moment. Costs one pass over the sky picture; the measured light follows a frame or two later. */
+  set(k: Sky, time = 0) {
+    const { g, data: f } = this, d = g.device; f.set([...k.sun, 0, ...k.sunPower, 0, ...k.moon, 0, ...(k.moon[1] > -.12 ? k.moonPower : [0, 0, 0]), k.moonLit, ...REF_SUN, k.same ? 1 : 0, ...k.direct, k.cover, ...k.deck, k.stars, ...k.sunDisc, k.moon[1] > -.02 ? k.moonDisc : 0, time, 0, 1 / this.sky.width, 1 / this.sky.height, ...REF_DIRECT, 0]); g.queue.writeBuffer(this.u[0], 0, f); f[33] = 1; f[34] = 1 / 64; f[35] = 1 / 32; g.queue.writeBuffer(this.u[1], 0, f);
+    const e = d.createCommandEncoder(), pass = (view: GPUTextureView, p: GPURenderPipeline, b: GPUBindGroup) => { const r = e.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] }); r.setPipeline(p); r.setBindGroup(0, b); r.draw(3); r.end(); };
+    pass(this.lut[0].createView(), this.P.lut, this.groups.lut[0]); pass(this.sky.createView(), this.P.big, this.groups.big); pass(this.small.createView(), this.P.big, this.groups.small);
+    for (let m = 0; m < 6; m++) { const c = e.beginComputePass(); c.setPipeline(this.P.pre); c.setBindGroup(0, this.groups.pre[m]); c.dispatchWorkgroups(Math.ceil((512 >> m) / 8), Math.ceil((256 >> m) / 8)); c.end(); }
+    if (k.same) { g.queue.submit([e.finish()]); this.sh = this.sh0; this.turn++; return; }
+    if (this.busy) { g.queue.submit([e.finish()]); this.again = true; return; } this.busy = true; const out = d.createBuffer({ size: 64 * 32 * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }); e.copyTextureToBuffer({ texture: this.small }, { buffer: out, bytesPerRow: 512 }, [64, 32]); g.queue.submit([e.finish()]);
+    void out.mapAsync(GPUMapMode.READ).then(() => { this.sh = measure(new Uint16Array(out.getMappedRange())); out.unmap(); out.destroy(); this.turn++; this.busy = false; if (this.again) { this.again = false; this.remeasure(); } }, () => { this.busy = false; });
+  }
+  /** The light is read again from the picture as it now stands (a newer sky was drawn while the last reading was on its way). */
+  private remeasure() { const d = this.g.device, e = d.createCommandEncoder(), out = d.createBuffer({ size: 64 * 32 * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }); this.busy = true; e.copyTextureToBuffer({ texture: this.small }, { buffer: out, bytesPerRow: 512 }, [64, 32]); this.g.queue.submit([e.finish()]); void out.mapAsync(GPUMapMode.READ).then(() => { this.sh = measure(new Uint16Array(out.getMappedRange())); out.unmap(); out.destroy(); this.turn++; this.busy = false; }, () => { this.busy = false; }); }
+}
+const half = (h: number) => { const e = (h >> 10) & 31, m = h & 1023, v = e === 0 ? m * 2 ** -24 : e === 31 ? 65504 : (1 + m / 1024) * 2 ** (e - 15); return h & 0x8000 ? -v : v; };
+/** Nine numbers per colour that sum up how much light comes from each side: the same sums that are done once for the photograph when it loads. */
+function measure(px: Uint16Array) {
+  const W = 64, H = 32, sh = new Float32Array(36); let ws = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const t = (y + .5) / H * Math.PI, f = (x + .5) / W * 2 * Math.PI, st = Math.sin(t), X = st * Math.cos(f), Y = Math.cos(t), Z = st * Math.sin(f), B = [.282095, .488603 * Y, .488603 * Z, .488603 * X, 1.092548 * X * Y, 1.092548 * Y * Z, .315392 * (3 * Z * Z - 1), 1.092548 * X * Z, .546274 * (X * X - Y * Y)]; ws += st; for (let i = 0; i < 9; i++) for (let c = 0; c < 3; c++) sh[i * 4 + c] += Math.min(half(px[(y * W + x) * 4 + c]), 8) * B[i] * st; }
+  const A = [1, 2 / 3, 2 / 3, 2 / 3, .25, .25, .25, .25, .25], N = [.282095, .488603, .488603, .488603, 1.092548, 1.092548, .315392, 1.092548, .546274]; for (let i = 0; i < 9; i++) for (let c = 0; c < 4; c++) sh[i * 4 + c] *= 4 * Math.PI / ws * A[i] * N[i]; return sh;
+}

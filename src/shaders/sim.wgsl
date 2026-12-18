@@ -1,0 +1,3 @@
+struct Pt { p: vec4f, v: vec4f, c: vec4f };
+@group(0) @binding(1) var<storage, read_write> pts: array<Pt>;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g: vec3u) { var a = pts[g.x]; if (a.p.w <= 0.) { return; } let dt = F.fx2.y; if (a.c.x == 3. || a.c.x == 4. || a.c.x > 5.5) { let heavy = a.c.x == 4. || a.c.x == 7.; a.v = vec4f(a.v.xyz * exp(-select(1.8, .2, heavy) * dt) - vec3f(0., select(5., 9.8, heavy) * dt, 0.), a.v.w); a.p = vec4f(a.p.xyz + a.v.xyz * dt, a.p.w - dt); pts[g.x] = a; return; } a.v = vec4f(a.v.xyz * exp(-1.7 * dt) + vec3f(.55, select(.55, .05, a.c.x == 1.), .35) * dt * (1. + noise3(a.p.xyz * .6 + F.cam.w * .5)), a.v.w); a.p = vec4f(a.p.xyz + a.v.xyz * dt, a.p.w - dt); pts[g.x] = a; }

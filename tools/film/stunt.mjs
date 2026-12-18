@@ -1,0 +1,6 @@
+// The stunt driver for the opening film: pulls away, cruises over the painted words, then slides the 113 degree left hairpin at 2.65 km. Same code runs in the search below and in the film.
+export const START = 2440;
+export function stunt(track, pilot, P) { let t = 0, pull = -1, mode = 0, lead = 0; const st = track.step; return (car, dt) => { t += dt; const s = car.at * st, kmh = car.speed * 3.6, base = pilot(car, track, .6);
+  if (mode === 0) { if (t < P.wait) return { throttle: 0, brake: 0, steer: 0, hand: false, analog: true }; const want = P.v; if (s > P.on) { mode = 1; pull = t; } return { ...base, throttle: Math.max(0, Math.min(P.go, (want - kmh) * .12 + .12)), brake: kmh > want + 4 ? .4 : 0, hand: false, analog: true }; }
+  const heads = car.at, i = (Math.round(heads) + 6) % track.n, j = (Math.round(heads)) % track.n; if (mode === 1) { if (s > P.off) mode = 2; const wide = car.lat - P.lane, k = track.k[i]; lead += ((Math.max(0, Math.min(1, P.base + P.gain * wide))) - lead) * (1 - Math.exp(-9 * dt)); return { steer: -(t - pull < P.pull ? 1 : lead), throttle: Math.max(.35, Math.min(1, P.gas - P.ease * wide)), brake: 0, hand: t - pull < P.pull, analog: true }; }
+  return { ...base, throttle: .75, brake: 0, hand: false, analog: true }; }; }
