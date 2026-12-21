@@ -1,5 +1,6 @@
 // Shared by the scripts here that time the graphics chip or compare pictures. One browser with one page is alive at any moment: each version is opened, measured and closed before the next, because memory on this machine is short and macOS pauses programs when it runs out.
 import { execFileSync } from 'node:child_process'; import { open } from './rig.mjs';
+process.env.DAY ??= '2026-12-21T22:00:00'; // the moon goes by the real date
 const sh = (c, ...x) => execFileSync(c, x, { maxBuffer: 1 << 28 }).toString(), swap = () => +(sh('sysctl', '-n', 'vm.swapusage').match(/used = ([\d.]+)M/)?.[1] ?? 0), s0 = swap(); let beat = Date.now(), gap = 0, now = null;
 setInterval(() => { const t = Date.now(); gap = Math.max(gap, t - beat - 250); beat = t; }, 250).unref(); // a pause shows as a hole in this beat
 setTimeout(async () => { console.log('VOID: nearly three minutes are up, stopping so the others get their turn'); await now?.b.close().catch(() => {}); process.exit(1); }, 170000).unref();
@@ -13,3 +14,9 @@ export const verdict = () => { const s = swap(), bad = gap > 2000 || s - s0 > 64
 export const mid = v => { const s = [...v].sort((x, y) => x - y); return s.length & 1 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
 /** Turns taken by the versions: a b c, c b a, a b c … so a slow drift touches all of them alike. */
 export const turns = (n, legs) => Array.from({ length: legs }, (_, k) => Array.from({ length: n }, (_, i) => k % 2 ? n - 1 - i : i)).flat();
+/** A fixed piece of work for the chip, the same for every build: sums and texture reads over 1024 by 1024 points. The chip runs faster or slower from one minute to the next, by as much as two times, and this shows by how much. Timings are divided by what it took just before and after. */
+export async function yardstick(p) { await p.evaluate(() => { const d = window.tr.device, t = d.createTexture({ size: [1024, 1024], format: 'rgba16float', usage: 12 }), o = d.createTexture({ size: [1024, 1024], format: 'rgba16float', usage: 12 }), pipe = d.createComputePipeline({ layout: 'auto', compute: { module: d.createShaderModule({ code: `@group(0) @binding(0) var t: texture_2d<f32>; @group(0) @binding(1) var o: texture_storage_2d<rgba16float, write>; @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) { var a = vec4f(vec2f(g.xy) * .013, 1., 2.); for (var i = 0; i < 48; i++) { a = sin(a * 1.7 + a.wxyz) + textureLoad(t, vec2i(abs(a.xy) * 900.), 0); } textureStore(o, g.xy, a); }` }), entryPoint: 'main' } }), g = d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [t, o].map((x, binding) => ({ binding, resource: x.createView() })) }); window.yard = async n => { const e = d.createCommandEncoder(), c = e.beginComputePass(); c.setPipeline(pipe); c.setBindGroup(0, g); for (let i = 0; i < n; i++) c.dispatchWorkgroups(128, 128); c.end(); d.queue.submit([e.finish()]); await d.queue.onSubmittedWorkDone(); }; }); await p.evaluate(() => window.yard(20)); }
+/** How long the yardstick takes right now, in ms of chip time. */
+export async function pace(p, pid, n = 16) { const u = used(pid); await p.evaluate(n => window.yard(n), n); return (used(pid) - u) / n; }
+/** The fastest clock seen, leaving out the odd reading that is too good to be true. */
+export const fastest = v => [...v].sort((x, y) => x - y)[Math.floor(v.length * .1)];
