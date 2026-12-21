@@ -14,6 +14,8 @@
 @group(0) @binding(14) var under: texture_2d<f32>;
 @group(0) @binding(15) var farMap: texture_depth_2d;
 @group(0) @binding(16) var horizon: texture_2d<f32>;
+@group(0) @binding(17) var brief: texture_2d_array<f32>; // see brief.wgsl
+@group(0) @binding(18) var farBrief: texture_2d<f32>;
 /// The sky photo as the camera sees it. Around the horizon its fine detail comes from a far sharper picture.
 fn skyAt(d: vec3f) -> vec3f { let uv = envUv(d); var c = textureSampleLevel(sky, envS, uv, 0.).rgb; let y = (uv.y - .40490723) * 8192.; if (y > 1. && y < 1023. && (F.q2.z < .5 || dot(d, vec3f(-.7881, .2236, -.5735)) < .9993)) { let h = uv.x * 2.; let k = textureSampleLevel(horizon, linS, vec2f(fract(h), (y + step(1., h) * 1040.) / 2064.), 0.).r; c *= exp2((k * 2. - 1.) * 1.15); } return c; }
 fn h21s(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -46,12 +48,13 @@ fn shadeCar(p: vec3f, N: vec3f, V: vec3f, alb: vec3f, met: f32, rough: f32, coat
 /// Shadows with a real sun: it is half a degree wide, so an edge blurs with its distance from whatever casts it. First find the caster, then filter to match.
 fn shadowAt(p: vec3f, n: vec3f, px: vec2f) -> f32 {
   let nl = clamp(dot(n, F.sun.xyz), 0., 1.); let c0 = cascadeSoft(p, ign(px, 11.)); if (c0 < 0) { return 1.; } let a0 = ign(px, 5.) * 2. * PI; var s = 0.;
-  if (c0 == 2) { let q = p + n * (.35 + .5 * (1. - nl)); for (var i = 0; i < 6; i++) { let a = f32(i) * 2.399963 + a0; let r = sqrt((f32(i) + .5) / 6.) * 1.5; s += shadowTap(q, 2, vec2f(cos(a) * r / 8192., sin(a) * r / 2048.), .00012); } return s / 6.; }
+  if (c0 == 2) { let q = F.cascade[2] * vec4f(p + n * (.35 + .5 * (1. - nl)), 1.); let uv = vec2f(q.x * .5 + .5, .5 - q.y * .5); let z = q.z + .00012 + .0005; let b = textureLoad(farBrief, vec2i(clamp(uv, vec2f(0.), vec2f(.9999)) * vec2f(textureDimensions(farBrief))), 0).xy; if (z >= b.y) { return 1.; } if (z < b.x) { return 0.; }
+    for (var i = 0; i < 6; i++) { let a = f32(i) * 2.399963 + a0; let r = sqrt((f32(i) + .5) / 6.) * 1.5; s += textureSampleCompareLevel(farMap, shadowCmp, uv + vec2f(cos(a) * r / 8192., sin(a) * r / 2048.), z); } return s / 6.; }
   s = soft(p, n, nl, a0, mapOf(c0), F.cascade[c0], F.splits[c0]); if (s > 0.) { let d = F.dyn * vec4f(p, 1.); if (all(abs(d.xy) < vec2f(.96))) { s = min(s, soft(p, n, nl, a0, 4, F.dyn, 9.)); } } if (s > 0. && F.rival.w > 0.) { let d = F.dyn2 * vec4f(p, 1.); if (all(abs(d.xy) < vec2f(.96))) { s = min(s, soft(p, n, nl, a0, 5, F.dyn2, 9.)); } } return s;
 }
 /// One map: look for what is in the way, and only where there is an edge nearby take the many samples that blur it.
 fn soft(p: vec3f, n: vec3f, nl: f32, a0: f32, map: i32, M: mat4x4f, R: f32) -> f32 {
-  let q = p + n * (R / 1024.) * (1.2 + 2.2 * (1. - nl)); let h = M * vec4f(q, 1.); let uv = vec2f(h.x * .5 + .5, .5 - h.y * .5); var far = 0.; var w = 0.; let wide = .34 / (2. * R); let S = i32(F.q.z); let T = S + 5;
+  let q = p + n * (R / 1024.) * (1.2 + 2.2 * (1. - nl)); let h = M * vec4f(q, 1.); let uv = vec2f(h.x * .5 + .5, .5 - h.y * .5); if (map < 4) { let b = textureLoad(brief, vec2i(clamp(uv, vec2f(0.), vec2f(.9999)) * 256.), map, 0).xy; if (h.z + .00015 >= b.y) { return 1.; } if (h.z + .0002 < b.x) { return 0.; } } /* the searches below would find the same */ var far = 0.; var w = 0.; let wide = .34 / (2. * R); let S = i32(F.q.z); let T = S + 5;
   for (var i = 0; i < S; i++) { let a = f32(i) * 2.399963 + a0 * 1.7; let o = uv + vec2f(cos(a), sin(a)) * sqrt((f32(i) + .5) / f32(S)) * wide; let z = textureLoad(shadowMap, vec2i(clamp(o, vec2f(0.), vec2f(.9995)) * 2048.), map, 0); if (z > h.z + .00015) { far += z - h.z; w += 1.; } } if (w == 0.) { return 1.; } if (w == f32(S) && far > .0016 * f32(S) / 9.) { return 0.; } // no edge within reach: fully lit, or fully shaded
   let r = clamp(far / w * 1400. * .0078, .010, .34) / (2. * R); let rr = max(r, 1.2 / 2048.); var s = 0.; for (var i = 0; i < T; i++) { let a = f32(i) * 2.399963 + a0; s += textureSampleCompareLevel(shadowMap, shadowCmp, uv + vec2f(cos(a), sin(a)) * sqrt((f32(i) + .5) / f32(T)) * rr, map, h.z + .00015); } return s / f32(T);
 }
@@ -90,7 +93,7 @@ fn ssr(p: vec3f, r: vec3f, px: vec2f) -> vec4f {
   var ss = 1.; if (F.q2.x > .5) { ss = textureSampleLevel(aoT, linS, uv, 0.).r; } if (car) { return vec4f(shadeCar(p, N, V, alb, met, rough, coat, cav, ss, em, px) * fog.a + fog.rgb, 1.); }
   // Rain: water fills the pores of a surface, so it scatters less light back and looks darker and more saturated, and the film on top makes it shinier (Lagarde, "Physically based wet surfaces", 2013).
   // Where level ground dips, water stands in puddles: flat mirrors, shivering where drops land.
-  if (F.shock.y > .01 && !coat) { let w = F.shock.y; let flat = smoothstep(.80, .985, N.y); let soak = select(1., .35, leaf > 0.); alb = alb * mix(vec3f(1.), mix(vec3f(.42), alb + .32, .5), w * soak * .85); rough = mix(rough, min(rough, .30), w * .8 * mix(.4, 1., flat));
+  if (F.shock.y > .01) { let w = F.shock.y; let flat = smoothstep(.80, .985, N.y); let soak = select(1., .35, leaf > 0.); alb = alb * mix(vec3f(1.), mix(vec3f(.42), alb + .32, .5), w * soak * .85); rough = mix(rough, min(rough, .30), w * .8 * mix(.4, 1., flat));
     let pud = w * flat * smoothstep(.56, .70, noise3(vec3f(p.xz * .19, 3.)) * .62 + noise3(vec3f(p.xz * .71, 7.)) * .38) * select(1., 0., leaf > 0.);
     if (pud > 0.) { var rip = vec2f(0.); /* each drop that lands sends out a ring that widens and dies in under a second */ for (var l = 0; l < 2; l++) { let g = p.xz * mix(3.1, 5.3, f32(l)) + f32(l) * 7.7; let ce = floor(g); let hh = hash3(vec3f(ce, f32(l) + 4.)); let tt = fract(F.cam.w * (1.1 + hh * .5) + hh * 7.); let o = g - ce - (.25 + .5 * vec2f(hash3(vec3f(ce, 11.)), hash3(vec3f(ce, 17.)))); let r = length(o); let wv = sin((r - tt * .55) * 60.) * smoothstep(.07, 0., abs(r - tt * .55)) * (1. - tt) * (1. - tt); rip += o / max(r, .01) * wv; } rip *= F.shock.z * .16; N = normalize(mix(N, vec3f(rip.x, 1., rip.y), pud)); rough = mix(rough, .035, pud); alb *= mix(1., .55, pud); } }
   var ao = ss * cav * beneath((F.carInv * vec4f(p, 1.)).xyz); if (F.rival.w > 0.) { ao *= beneath((F.rivalInv * vec4f(p, 1.)).xyz); }
@@ -105,9 +108,6 @@ fn ssr(p: vec3f, r: vec3f, px: vec2f) -> vec4f {
   let R = reflect(-V, N); var spec = textureSampleLevel(env, envS, envUv(normalize(mix(R, N, rough * rough * .6))), rough * 5.).rgb; 
   spec *= mix(1., smoothstep(-.25, .25, R.y), .85); if (rough < .34) { let s = ssr(p + N * .04, R, px); spec = mix(spec, s.rgb, s.a * smoothstep(.34, .18, rough)); }
   let e = vec4f(-1., -.0275, -.572, .022) * rough + vec4f(1., .0425, 1.04, -.04); let k = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; let ab = vec2f(-1.04, 1.04) * k + e.zw;
-  // Bounce tint: deep occlusion in bright stone is never pure black.
-  let aoc = max(vec3f(ao), ((ao * 2.0404 * alb - .3324 * ao) + (-4.7951 * alb + .6417)) * 0. + vec3f(ao)); c += dif * irr(N) * aoc; c += spec * (f0 * ab.x + ab.y) * mix(clamp(pow(nv + ao, exp2(-16. * rough - 1.)) - 1. + ao, 0., 1.), 1., step(rough, .06)); c += alb * em; if (F.more.x > .01) { var hl = beams(p, N, V, dif, f0, rough, F.carInv); if (F.rival.w > 0.) { hl += beams(p, N, V, dif, f0, rough, F.rivalInv); } c += hl * F.more.x * mix(.35, 1., ao); }
-  if (coat) { // clear lacquer: a second, mirror-sharp layer over the colour
-    let fr = .04 + .96 * pow(1. - nv, 5.); var m = min(textureSampleLevel(sky, envS, envUv(R), 0.).rgb, vec3f(24.)); let s = ssr(p + N * .03, R, px); m = mix(m * mix(.25, 1., smoothstep(-.12, .1, R.y)), s.rgb, s.a); c = c * (1. - fr) + m * fr * mix(.35, 1., ao); let H = normalize(V + Ls); let nh = max(dot(N, H), 0.); let k = nh * nh * (.0009 - 1.) + 1.; if (nl > 0.) { c += min(.0009 / (PI * k * k) * .25, 90.) * fr * nl * shadowAt(p, N, px) * F.sunColor.rgb * PI; } }
+  c += dif * irr(N) * ao; c += spec * (f0 * ab.x + ab.y) * mix(clamp(pow(nv + ao, exp2(-16. * rough - 1.)) - 1. + ao, 0., 1.), 1., step(rough, .06)); c += alb * em; if (F.more.x > .01) { var hl = beams(p, N, V, dif, f0, rough, F.carInv); if (F.rival.w > 0.) { hl += beams(p, N, V, dif, f0, rough, F.rivalInv); } c += hl * F.more.x * mix(.35, 1., ao); }
   return vec4f(c * fog.a + fog.rgb, 1.);
 }
