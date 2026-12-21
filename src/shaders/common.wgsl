@@ -1,10 +1,11 @@
 struct Frame {
   viewProj: mat4x4f, viewProjNJ: mat4x4f, prevViewProj: mat4x4f, invViewProj: mat4x4f, view: mat4x4f, cascade: array<mat4x4f, 3>,
-  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f,
+  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f, box: vec4f, box2: vec4f,
 }; // cam.w time | sun.w unused | sunColor.w fog density | jitter.z frame, .w near | fx: wetness, flash, hurt, exposure | splits: cascade radii
 // wear: mud, dust, which shadow maps are showing | dyn: the car's own shadow map, dyn2 and rivalInv: the same for the other car in a race, rival.w: 1 if there is one | dents: where on the car (its own space), how deep
 // q: grass thickness, where grass ends, shadow samples, fog steps | q2: ambient shading directions, mirror reflections, 1 when the sky has been relit, where grass starts to thin
 // more: headlamps on (0 to 1), lamps lit in windows, how far the leaves have turned (below zero: how fresh the spring green is), how bare the trees are
+// box, box2: the only part of each car's own shadow map that can have anything in it, as seen from a point that may look as far as the sun's soft edge reaches: left, top, right, bottom
 // shock: revs, how wet the ground is, how hard it rains, how bright the stars are | fx2: brake lights, dt, wind, speed | car: position, how far night has fallen
 @group(0) @binding(0) var<uniform> F: Frame;
 const PI = 3.14159265;
