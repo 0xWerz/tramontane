@@ -12,3 +12,5 @@
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { c += textureSampleLevel(src, linS, uv + vec2f(f32(x), f32(y)) * s * 1.6, 0.).rgb * f32((2 - abs(x)) * (2 - abs(y))) / 16.; } }
   textureStore(dst, g.xy, vec4f(mix(textureLoad(base, g.xy, 0).rgb, c, .62), 1.));
 }
+/// For the modes below Maximum: straight to a quarter of the size. Four reads halfway between pixels take in all sixteen that make up one. Bright spots are held back twice, as the two steps it replaces did: the light meter reads this too, and would darken the whole picture.
+@compute @workgroup_size(8, 8) fn leap(@builtin(global_invocation_id) g: vec3u) { let s = 1. / vec2f(textureDimensions(src)); let at = vec2f(g.xy) * 4. + 2.; var c = vec3f(0.); var w = 0.; for (var k = 0; k < 4; k++) { let t = min(textureSampleLevel(src, linS, (at + vec2f(f32(k & 1), f32(k >> 1)) * 2. - 1.) * s, 0.).rgb, vec3f(60.)); let q0 = 1. / (1. + dot(t, vec3f(.15))); let q = q0 * q0; c += t * q; w += q; } textureStore(dst, g.xy, vec4f(c / w, 1.)); }

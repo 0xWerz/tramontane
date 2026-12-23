@@ -28,6 +28,8 @@ fn worldAt(uv: vec2f, d: f32) -> vec3f { let h = F.invViewProj * vec4f(uv.x * 2.
 fn viewAt(uv: vec2f, d: f32) -> vec3f { let z = F.jitter.w / max(d, 1e-7); let n = vec2f(uv.x * 2. - 1., 1. - uv.y * 2.) + F.proj.zw; return vec3f(n * z / F.proj.xy, -z); }
 fn envUv(d: vec3f) -> vec2f { return vec2f(fract(atan2(d.z, d.x) / (2. * PI) + 1.), acos(clamp(d.y, -1., 1.)) / PI); }
 fn irr(n: vec3f) -> vec3f { let s = F.sh; let c = max(s[0].rgb + s[1].rgb * n.y + s[2].rgb * n.z + s[3].rgb * n.x + s[4].rgb * n.x * n.y + s[5].rgb * n.y * n.z + s[6].rgb * (3. * n.z * n.z - 1.) + s[7].rgb * n.x * n.z + s[8].rgb * (n.x * n.x - n.y * n.y), vec3f(0.)); return mix(vec3f(dot(c, vec3f(.2126, .7152, .0722))), c, .80) * vec3f(1.03, 1., .97); }
+/// Which of the four half-size points in each two by two is looked at in this frame, where only one is.
+fn oneOf4() -> vec2i { let k = i32(F.jitter.z) & 3; return vec2i(k & 1, (k >> 1) ^ (k & 1)); }
 fn lum(c: vec3f) -> f32 { return dot(c, vec3f(.2126, .7152, .0722)); }
 
 /// The year turning, on the ground: grass goes on growing through a mild winter, only duller and mixed with straw; in spring it is fresh.

@@ -3,8 +3,8 @@
 @group(0) @binding(2) var gN: texture_2d<f32>;
 @group(0) @binding(3) var outAo: texture_storage_2d<rgba16float, write>;
 fn P(px: vec2f) -> vec3f { let q = clamp(px, vec2f(0.), F.size.xy - 1.); return viewAt((floor(q) + .5) * F.size.zw, textureLoad(depth, vec2i(q), 0)); }
-@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let px = vec2f(g.xy) * 2. + 1.; let d = textureLoad(depth, vec2i(px), 0); if (d == 0.) { textureStore(outAo, g.xy, vec4f(1., 60000., 0., 0.)); return; }
+fn shade(g: vec2u) -> vec2f {
+  let px = vec2f(g.xy) * 2. + 1.; let d = textureLoad(depth, vec2i(px), 0); if (d == 0.) { return vec2f(1., 60000.); }
   let p = P(px); let V = normalize(-p); let N = normalize((F.view * vec4f(octDec(textureLoad(gN, vec2i(px), 0).xy), 0.)).xyz);
   let R = clamp(-p.z * .06, .6, 4.); let rpx = clamp(R * F.proj.y * .5 * F.size.y / -p.z, 6., 130.); let j1 = ign(vec2f(g.xy), 0.); let j2 = ign(vec2f(g.yx) + 31., 1.); var vis = 0.;
   let SL = i32(F.q2.x); for (var s = 0; s < SL; s++) {
@@ -16,5 +16,8 @@ fn P(px: vec2f) -> vec3f { let q = clamp(px, vec2f(0.), F.size.xy - 1.); return 
       let h = n + clamp(sg * acos(ch) - n, -PI / 2., PI / 2.); vis += pl * (cn + 2. * h * sin(n) - cos(2. * h - n)) * .25;
     }
   }
-  textureStore(outAo, g.xy, vec4f(clamp(vis / f32(SL), 0., 1.), min(-p.z, 60000.), 0., 0.));
+  return vec2f(clamp(vis / f32(SL), 0., 1.), min(-p.z, 60000.));
 }
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) { textureStore(outAo, g.xy, vec4f(shade(g.xy), 0., 0.)); }
+/// Every other point, like the black squares of a chessboard, and the white ones in the next frame. fill.wgsl does the rest.
+@compute @workgroup_size(8, 8) fn few(@builtin(global_invocation_id) g: vec3u) { textureStore(outAo, g.xy, vec4f(shade(vec2u(g.x * 2u + ((g.y + u32(F.jitter.z)) & 1u), g.y)), 0., 0.)); }

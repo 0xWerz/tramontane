@@ -62,11 +62,14 @@ fn solidShadow(p: vec3f, n: vec3f, px: vec2f) -> f32 {
     for (var i = 0; i < 6; i++) { let a = f32(i) * 2.399963 + a0; let r = sqrt((f32(i) + .5) / 6.) * 1.5; s += textureSampleCompareLevel(farMap, shadowCmp, uv + vec2f(cos(a) * r / 8192., sin(a) * r / 2048.), z); } return s / 6.; }
   s = soft(p, n, nl, a0, mapOf(c0), F.cascade[c0], F.splits[c0]); if (s > 0.) { let d = F.dyn * vec4f(p, 1.); if (all(abs(d.xy) < vec2f(.96))) { s = min(s, soft(p, n, nl, a0, 4, F.dyn, 9.)); } } if (s > 0. && F.rival.w > 0.) { let d = F.dyn2 * vec4f(p, 1.); if (all(abs(d.xy) < vec2f(.96))) { s = min(s, soft(p, n, nl, a0, 5, F.dyn2, 9.)); } } return s;
 }
+/// From one sample's direction to the next, by the golden angle: turning costs four multiplications, a new sine and cosine far more. Only in the lean version, because it rounds differently and Maximum stays as it is to the last pixel.
+const TURN = mat2x2f(-.7373688, .6754903, -.6754903, -.7373688);
 /// One map: look for what is in the way, and only where there is an edge nearby take the many samples that blur it.
 fn soft(p: vec3f, n: vec3f, nl: f32, a0: f32, map: i32, M: mat4x4f, R: f32) -> f32 {
-  let q = p + n * (R / 1024.) * (1.2 + 2.2 * (1. - nl)); let h = M * vec4f(q, 1.); let uv = vec2f(h.x * .5 + .5, .5 - h.y * .5); if (map < 4) { let b = textureLoad(brief, vec2i(clamp(uv, vec2f(0.), vec2f(.9999)) * 256.) + vec2i(256 * map, i32(VALLEY.y)), 0).xy; if (h.z + .00015 >= b.y) { return 1.; } if (h.z + .0002 < b.x) { return 0.; } } else { let b = select(F.box, F.box2, map == 5); if (any(uv < b.xy) || any(uv > b.zw)) { return 1.; } } /* the searches below would find the same */ var far = 0.; var w = 0.; let wide = .34 / (2. * R); let S = i32(F.q.z); let T = S + 5;
-  for (var i = 0; i < S; i++) { let a = f32(i) * 2.399963 + a0 * 1.7; let o = uv + vec2f(cos(a), sin(a)) * sqrt((f32(i) + .5) / f32(S)) * wide; let z = textureLoad(shadowMap, vec2i(clamp(o, vec2f(0.), vec2f(.9995)) * 2048.), map, 0); if (z > h.z + .00015) { far += z - h.z; w += 1.; } } if (w == 0.) { return 1.; } if (w == f32(S) && far > .0016 * f32(S) / 9.) { return 0.; } // no edge within reach: fully lit, or fully shaded
-  let r = clamp(far / w * 1400. * .0078, .010, .34) / (2. * R); let rr = max(r, 1.2 / 2048.); var s = 0.; for (var i = 0; i < T; i++) { let a = f32(i) * 2.399963 + a0; s += textureSampleCompareLevel(shadowMap, shadowCmp, uv + vec2f(cos(a), sin(a)) * sqrt((f32(i) + .5) / f32(T)) * rr, map, h.z + .00015); } return s / f32(T);
+  let q = p + n * (R / 1024.) * (1.2 + 2.2 * (1. - nl)); let h = M * vec4f(q, 1.); let uv = vec2f(h.x * .5 + .5, .5 - h.y * .5); if (map < 4) { let b = textureLoad(brief, vec2i(clamp(uv, vec2f(0.), vec2f(.9999)) * 256.) + vec2i(256 * map, i32(VALLEY.y)), 0).xy; if (h.z + .00015 >= b.y) { return 1.; } if (h.z + .0002 < b.x) { return 0.; } } else { let b = select(F.box, F.box2, map == 5); if (any(uv < b.xy) || any(uv > b.zw)) { return 1.; } } /* the searches below would find the same */ var far = 0.; var w = 0.; let wide = .34 / (2. * R); let S = select(i32(F.q.z), TAPS, TAPS > 0); let T = S + select(5, 1, LEAN);
+  var way = vec2f(0.); if (LEAN) { way = vec2f(cos(a0 * 1.7), sin(a0 * 1.7)); }
+  for (var i = 0; i < S; i++) { if (!LEAN) { let a = f32(i) * 2.399963 + a0 * 1.7; way = vec2f(cos(a), sin(a)); } let o = uv + way * sqrt((f32(i) + .5) / f32(S)) * wide; let z = textureLoad(shadowMap, vec2i(clamp(o, vec2f(0.), vec2f(.9995)) * 2048.), map, 0); if (z > h.z + .00015) { far += z - h.z; w += 1.; } if (LEAN) { way = TURN * way; } } if (w == 0.) { return 1.; } if (w == f32(S) && far > .0016 * f32(S) / 9.) { return 0.; } // no edge within reach: fully lit, or fully shaded
+  let r = clamp(far / w * 1400. * .0078, .010, .34) / (2. * R); let rr = max(r, 1.2 / 2048.); var s = 0.; if (LEAN) { way = vec2f(cos(a0), sin(a0)); } for (var i = 0; i < T; i++) { if (!LEAN) { let a = f32(i) * 2.399963 + a0; way = vec2f(cos(a), sin(a)); } s += textureSampleCompareLevel(shadowMap, shadowCmp, uv + way * sqrt((f32(i) + .5) / f32(T)) * rr, map, h.z + .00015); if (LEAN) { way = TURN * way; } } return s / f32(T);
 }
 /// Headlamps: two round sealed beams with tungsten filaments, dipped. The light is thrown forward and a little down, wide and flat, with a cut-off above so as not to dazzle;
 /// it falls off with the square of the distance, as light from a small lamp does. Its strength is set against the moon the way real lamps compare: a road lit by headlamps is a few times brighter than one lit by a full moon, and anything standing up in the beam far brighter. `inv` takes a point in the world into the car's own space.
@@ -81,17 +84,19 @@ fn beams(p: vec3f, N: vec3f, V: vec3f, dif: vec3f, f0: vec3f, rough: f32, inv: m
 }
 /// The sky a car hides from the ground under it.
 fn beneath(q: vec3f) -> f32 { if (abs(q.x) < 1.6 && abs(q.z) < 3.2 && q.y < .7) { return mix(textureSampleLevel(under, linS, vec2f(q.x / 3.2, q.z / 6.4) + .5, 0.).r, 1., smoothstep(.05, .6, abs(q.y))); } return 1.; }
+/// LEAN is for the modes below Maximum: mirrors look for what they show in fewer, longer steps. TAPS, when not 0, is how many looks a soft shadow takes to find its edge; known beforehand, the loop is quicker. Not fewer than 7: an edge that is missed is missed in every frame, and the picture gets darker or lighter for good, while fewer samples in the blur that follows only add a little noise, which the frames after it smooth out.
+override LEAN: bool = false; override TAPS: i32 = 0;
 fn ssr(p: vec3f, r: vec3f, px: vec2f) -> vec4f {
   if (F.q2.y < .5) { return vec4f(0.); }
   var t = .25 + ign(px, 7.) * .5; var last = 0.;
-  for (var i = 0; i < 34; i++) {
+  for (var i = 0; i < select(34, 20, LEAN); i++) {
     let q = F.viewProj * vec4f(p + r * t, 1.); if (q.w <= 0.) { break; } let uv = vec2f(q.x / q.w * .5 + .5, .5 - q.y / q.w * .5); if (any(uv < vec2f(0.)) || any(uv > vec2f(1.))) { break; }
     let zs = F.jitter.w / max(textureLoad(depth, vec2i(uv * F.size.xy), 0), 1e-7); let dz = q.w - zs;
     if (dz > 0. && dz < (t - last) * 1.6 + .25) {
       var lo = last; var hi = t; var huv = uv; for (var k = 0; k < 5; k++) { let m = (lo + hi) * .5; let h = F.viewProj * vec4f(p + r * m, 1.); huv = vec2f(h.x / h.w * .5 + .5, .5 - h.y / h.w * .5); if (h.w > F.jitter.w / max(textureLoad(depth, vec2i(huv * F.size.xy), 0), 1e-7)) { hi = m; } else { lo = m; } }
       let w = F.prevViewProj * vec4f(p + r * hi, 1.); let pu = vec2f(w.x / w.w * .5 + .5, .5 - w.y / w.w * .5); let e = smoothstep(vec2f(0.), vec2f(.08), pu) * smoothstep(vec2f(0.), vec2f(.08), 1. - pu); return vec4f(min(textureSampleLevel(hist, linS, pu, 0.).rgb, vec3f(30.)), e.x * e.y);
     }
-    last = t; t = t * 1.17 + .12;
+    last = t; t = select(t * 1.17 + .12, t * 1.32 + .2, LEAN);
   } return vec4f(0.);
 }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.); }
