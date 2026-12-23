@@ -1,4 +1,4 @@
-import { REST, type Car } from './car'; import type { Renderer } from '../engine/renderer'; import type { Track } from './track'; import { clamp } from '../engine/math';
+import { relay } from './crowd'; import { REST, type Car } from './car'; import type { Renderer } from '../engine/renderer'; import type { Track } from './track'; import { clamp } from '../engine/math';
 const N = 30, BEAT = 1000 / 30, WRAP = 600000; /* ms: short enough that a small number still holds it to a tenth of a millisecond */
 /** The other car, as last heard of and carried forward to now. Corrections are eased in, so a late message never makes it jump. */
 export class Rival {
@@ -33,7 +33,7 @@ export class Race {
   join(code: string) { this.code = code; this.phase = 'alone'; this.tries = 0; this.button.textContent = 'Leave the race'; const u = new URL(location.href); u.searchParams.set('race', code); history.replaceState(null, '', u); this.say(this.wait); this.open(); }
   leave(why = '') { this.phase = 'off'; const w = this.ws; this.ws = null; w?.close(); this.rival = null; this.car.rival = null; this.R.rival = null; this.button.textContent = 'Race a friend'; this.big.textContent = ''; this.wait = 'Waiting for your friend to arrive.'; const u = new URL(location.href); u.searchParams.delete('race'); history.replaceState(null, '', u); this.say(why); if (why) setTimeout(() => { if (!this.on) this.say(''); }, 5000); }
   private open() {
-    const here = location.port === '4178' && /^(localhost|127)/.test(location.hostname) ? 'wss://tramontane.werz.xyz' : location.origin.replace(/^http/, 'ws'), w = this.ws = new WebSocket(`${here}/race/${this.code}`); w.binaryType = 'arraybuffer';
+    const w = this.ws = new WebSocket(`${relay()}/race/${this.code}`); w.binaryType = 'arraybuffer';
     w.onopen = () => { this.tries = 0; this.best = 1e9; for (let i = 0; i < 8; i++) setTimeout(() => this.send({ t: 'ping', c: performance.now() }), i * 160); this.hello(); };
     w.onmessage = e => { if (w !== this.ws) return; if (typeof e.data !== 'string') { if (e.data.byteLength === N * 4) { (this.rival ??= new Rival()).take(new Float32Array(e.data), this.now()); this.car.rival = this.rival; } return; } let q: any; try { q = JSON.parse(e.data); } catch { return; } this.hear(q); };
     w.onclose = () => { if (w !== this.ws || !this.on) return; if (++this.tries > 8) { this.leave('Could not reach the race. Check your connection and try again.'); return; } this.say('Connection lost. Trying again.'); setTimeout(() => { if (w === this.ws && this.on) this.open(); }, Math.min(4000, 600 * this.tries)); };

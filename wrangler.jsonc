@@ -4,9 +4,9 @@
   "account_id": "82845fa5edbb5b51613b98abf811bb7f",
   "compatibility_date": "2026-03-01",
   "main": "server/worker.ts",
-  // One small room per race. It only passes messages between the two players.
-  "durable_objects": { "bindings": [{ "name": "RACE", "class_name": "Race" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Race"] }],
+  // One small room per race: it only passes messages between the two players. One for the whole valley: it counts who is playing.
+  "durable_objects": { "bindings": [{ "name": "RACE", "class_name": "Race" }, { "name": "VALLEY", "class_name": "Valley" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Race"] }, { "tag": "v2", "new_sqlite_classes": ["Valley"] }],
   "assets": { "binding": "ASSETS", "directory": "./dist", "html_handling": "auto-trailing-slash", "not_found_handling": "none" },
   "routes": [{ "pattern": "tramontane.werz.xyz", "custom_domain": true }],
   "workers_dev": false,
