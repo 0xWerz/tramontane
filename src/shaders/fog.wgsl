@@ -13,14 +13,20 @@ fn glow(inv: mat4x4f, dir: vec3f, far: f32, j: f32) -> vec3f {
   return s * vec3f(1., .87, .69) * 1.0;
 }
 @group(0) @binding(9) var brief: texture_2d<f32>; // see brief.wgsl: it settles nearly every step, and only the rest need the full map
+/// Does the sun reach this step? The spot is given in all three maps; the finest one that holds it decides. Written out, not as a loop over an array: that is much quicker.
+fn sunAt(a: vec3f, b: vec3f, c: vec3f) -> f32 {
+  var q = a; var m = 0; if (!all(abs(a.xy) < vec2f(.97))) { q = b; m = 1; if (!all(abs(b.xy) < vec2f(.97))) { q = c; m = 2; if (!all(abs(c.xy) < vec2f(.97))) { return 1.; } } } let uv = vec2f(q.x * .5 + .5, .5 - q.y * .5);
+  if (m == 2) { let z = q.z + .0009; let r = textureLoad(brief, vec2i(uv * VALLEY), 0).xy; if (z < r.x) { return 0.; } if (z < r.y) { return textureSampleCompareLevel(farMap, shadowCmp, uv, z); } return 1.; }
+  let k = mapOf(m); let z = q.z + .0004; let r = textureLoad(brief, vec2i(uv * 256.) + vec2i(256 * k, i32(VALLEY.y)), 0).xy; if (z < r.x) { return 0.; } if (z < r.y) { return textureSampleCompareLevel(shadowMap, shadowCmp, uv, k, z); } return 1.;
+}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let px = vec2f(g.xy) * 2. + 1.; let d = textureLoad(depth, vec2i(px), 0); let e = worldAt(px * F.size.zw, d) - F.cam.xyz; let far = min(length(e), 1100.); let dir = normalize(e);
   let mu = dot(dir, F.sun.xyz); let gg = .66; let phase = mix(.08, (1. - gg * gg) / (4. * PI * pow(1. + gg * gg - 2. * gg * mu, 1.5)), .55);
-  let amb = max(F.sh[0].rgb, vec3f(0.)) * .9; var L = vec3f(0.); var T = 1.; let j = ign(vec2f(g.xy), 3.); let N = i32(F.q.w); var o: array<vec3f, 3>; var v: array<vec3f, 3>; for (var c = 0; c < 3; c++) { o[c] = (F.cascade[c] * vec4f(F.cam.xyz, 1.)).xyz; v[c] = (F.cascade[c] * vec4f(dir, 0.)).xyz; }
+  let amb = max(F.sh[0].rgb, vec3f(0.)) * .9; var L = vec3f(0.); var T = 1.; let j = ign(vec2f(g.xy), 3.); let N = i32(F.q.w); let eye = vec4f(F.cam.xyz, 1.); let way = vec4f(dir, 0.); let o0 = (F.cascade[0] * eye).xyz; let v0 = (F.cascade[0] * way).xyz; let o1 = (F.cascade[1] * eye).xyz; let v1 = (F.cascade[1] * way).xyz; let o2 = (F.cascade[2] * eye).xyz; let v2 = (F.cascade[2] * way).xyz;
   for (var i = 0; i < N; i++) {
     let a = f32(i) / f32(N); let b = f32(i + 1) / f32(N); let t0 = far * a * a; let t1 = far * b * b; let p = F.cam.xyz + dir * mix(t0, t1, j); let ds = t1 - t0;
     let low = bankAt(p); let along = dot(p.xz, vec2f(.8645, .5026)); let rho = mist(p) + low + .00065 * F.storm.z * (1. - F.shock.z) * smoothstep(250., 900., min(F.storm.x - along, along - F.storm.y)); let again = .055 * exp(-.35 * bankOver(p)) * step(1e-6, low); /* inside a fog light has been scattered so often that it comes from everywhere */
-    let t = mix(t0, t1, j); var s = 1.; for (var c = 0; c < 3; c++) { let q = o[c] + v[c] * t; if (all(abs(q.xy) < vec2f(.97))) { let uv = vec2f(q.x * .5 + .5, .5 - q.y * .5); if (c == 2) { let z = q.z + .0009; let b = textureLoad(brief, vec2i(uv * vec2f(1024., 256.)), 0).xy; if (z < b.x) { s = 0.; } else if (z < b.y) { s = textureSampleCompareLevel(farMap, shadowCmp, uv, z); } } else { let z = q.z + .0004; let b = textureLoad(brief, vec2i(uv * 256.) + vec2i(256 * mapOf(c), 256), 0).xy; if (z < b.x) { s = 0.; } else if (z < b.y) { s = textureSampleCompareLevel(shadowMap, shadowCmp, uv, mapOf(c), z); } } break; } }
+    let t = mix(t0, t1, j); let s = sunAt(o0 + v0 * t, o1 + v1 * t, o2 + v2 * t);
     let tr = exp(-rho * ds); L += T * (1. - tr) * (F.sunColor.rgb * (phase * s * cloudShade(p) + again) + amb); T *= tr;
   }
   // The headlamps' own beams, standing in the mist: marched apart, in the short stretch of air in front of the car, because close to the lamp the light falls away faster than the long steps above could follow
