@@ -44,7 +44,6 @@ d = load(A3 + "dirt.ogg")[0]; a = steady(flt(d, 80, 6000), 6, 88, 13.5); save_lo
 a = steady(flt(d, 80, 6000), 110, 312, 10.5); save_loop("grass", loop(cut(flt(d, 90, 3600), a, 10.5), 9, 1.2), -23, note=f"tyre on a rough earth road, from {a:.0f}s")
 print("air and trees")
 w = flt(load(A1 + "wind_tree.ogg")[0], 180, 9000); p = flt(load(A3 + "poplar.ogg")[0], 900, 11000); p = p / np.sqrt(np.mean(p ** 2)) * np.sqrt(np.mean(w ** 2)); n = int(46 * SR); a0 = int(6 * SR); m = w[a0: a0 + n] + .45 * np.resize(p, n); save_loop("trees", loop(m, 42, 3), -26, note="wind gusting in a tree, with poplar leaves")
-g = flt(load(A1 + "wind_grass.ogg")[0], 150, 6000); a = steady(g, 3, 82, 34); save_loop("air", loop(cut(g, a, 34), 31, 2.5), -30, note=f"wind over open grass, from {a:.0f}s")
 b = load(A1 + "dawn.ogg", 2); b = np.array([flt(c, 1100, 11000) for c in b]); a = steady(b, 10, 360, 60); save_loop("birds", loop(cut(b, a, 60), 56, 3), -33, 160, note=f"birdsong in stereo, from {a:.0f}s")
 print("farm and church")
 h = flt(load(A3 + "hens.ogg")[0], 350, 8000); save_loop("hens", loop(cut(h, 1.4, 10), 8.6, 1.2), -30, note="hens")

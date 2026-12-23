@@ -14,8 +14,18 @@
 @group(0) @binding(14) var under: texture_2d<f32>;
 @group(0) @binding(15) var farMap: texture_depth_2d;
 @group(0) @binding(16) var horizon: texture_2d<f32>;
+@group(0) @binding(17) var clouds: texture_2d_array<f32>;
+/// The clouds in one direction: the light they send, and how much of the sky behind them still shows. Two pictures of them, each slid along by the wind since it was drawn.
+fn cloudUv(d: vec3f, off: vec2f) -> vec2f { let q = normalize(vec3f(d.x / d.y * F.cl2.y + off.x, F.cl2.y, d.z / d.y * F.cl2.y + off.y)); return vec2f(fract(atan2(q.z, q.x) / (2. * PI) + 1.), clamp(pow(asin(q.y) / (PI / 2.), .625), .0015, .9985)); }
+fn cloudsAt(d: vec3f) -> vec4f { if (d.y < .004 || F.cl3.y < .5) { return vec4f(0., 0., 0., 1.); } let b = textureSampleLevel(clouds, envS, cloudUv(d, F.cl0.zw), i32(F.cl2.w), 0.); if (F.cl2.x > .999) { return b; } return mix(textureSampleLevel(clouds, envS, cloudUv(d, F.cl0.xy), i32(F.cl2.z), 0.), b, F.cl2.x); }
+/// Lightning: the cloud lit up from inside, and the stroke itself.
+fn flash(d: vec3f, cloud: f32) -> vec3f { if (F.bolt.y <= 0.) { return vec3f(0.); } let b = vec2f(cos(F.bolt.x), sin(F.bolt.x)); let q = normalize(d.xz); let side = q.x * b.y - q.y * b.x; let front = dot(q, b); if (front < 0.) { return vec3f(0.); } let up = d.y / max(length(d.xz), .01); let e = vec2f(side / (.08 + F.bolt.z * .85), (up - F.bolt.z * 1.30) / (.04 + F.bolt.z * .75)); let glow = exp(-dot(e, e) * 1.3) * cloud * (.35 + 1.3 * noise3(vec3f(d.x, d.y * 1.6, d.z) * 9. + F.bolt.w)); var o = vec3f(.72, .80, 1.) * glow * F.bolt.y * .42;
+  if (up > 0. && up < F.bolt.z) { let k = F.bolt.z; let y = up / k; let s = F.bolt.w; let bend = ((noise3(vec3f(y * 2.3, s, 1.)) - .5) * .50 + (noise3(vec3f(y * 7., s, 2.)) - .5) * .20 + (noise3(vec3f(y * 23., s, 3.)) - .5) * .07 + (noise3(vec3f(y * 61., s, 4.)) - .5) * .03) * k; let px = .0007 + k * .0010; let line = exp(-pow((side - bend) / px, 2.)); let fork = bend + (y - .62) * -.7 * k * (noise3(vec3f(y * 11., s, 5.)) - .15); let twig = exp(-pow((side - fork) / (px * .7), 2.)) * step(y, .62) * step(.22, y) * .35; o += vec3f(.86, .90, 1.) * (line + twig + exp(-abs(side - bend) / (k * .05)) * .035) * F.bolt.y * 26.; } return o; }
+/// Sky and clouds together, as a mirror shows them.
+fn heaven(d: vec3f) -> vec3f { let s = textureSampleLevel(sky, envS, envUv(d), 0.); if (s.a < .01) { return s.rgb; } let k = cloudsAt(d); return mix(s.rgb, s.rgb * k.a + k.rgb, s.a); }
 /// The sky photo as the camera sees it. Around the horizon its fine detail comes from a far sharper picture.
-fn skyAt(d: vec3f) -> vec3f { let uv = envUv(d); var c = textureSampleLevel(sky, envS, uv, 0.).rgb; let y = (uv.y - .40490723) * 8192.; if (y > 1. && y < 1023. && (F.q2.z < .5 || dot(d, vec3f(-.7881, .2236, -.5735)) < .9993)) { let h = uv.x * 2.; let k = textureSampleLevel(horizon, linS, vec2f(fract(h), (y + step(1., h) * 1040.) / 2064.), 0.).r; c *= exp2((k * 2. - 1.) * 1.15); } return c; }
+fn skyAt(d: vec3f) -> vec4f { let uv = envUv(d); let c0 = textureSampleLevel(sky, envS, uv, 0.); var c = c0.rgb; let y = (uv.y - .40490723) * 8192.; if (y > 1. && y < 1023. && (F.q2.z < .5 || dot(d, vec3f(-.7881, .2236, -.5735)) < .9993)) { let h = uv.x * 2.; let k = textureSampleLevel(horizon, linS, vec2f(fract(h), (y + step(1., h) * 1040.) / 2064.), 0.).r; c *= mix(exp2((k * 2. - 1.) * 1.15), 1., c0.a); } if (F.storm.z > .01 && c0.a < .99) { /* rain between us and the far hills */ let q = normalize(d.xz); let w = vec2f(.8645, .5026); var s = dot(q, w) * 9000.; if (abs(s) < 1.) { s = 1.; } let o = dot(F.cam.xz, w); let t0 = (F.storm.x - 500. - o) / s; let t1 = (F.storm.y + 500. - o) / s; let a = clamp(min(t0, t1), 0., 1.); let b = clamp(max(t0, t1), 0., 1.); let od = .42 * F.storm.z * 9. * (b - a); let k = cloudsAt(normalize(vec3f(q.x, .045, q.y))); c = mix(c, k.rgb, (1. - exp(-od)) * (1. - c0.a) * (1. - k.a)); }
+  if (c0.a < .01) { return vec4f(c, 0.); } { let l = lum(c); let blue = smoothstep(.98, 1.6, c.b / max(c.r, 1e-5)); c = max(mix(vec3f(l), c, 1. + .55 * blue), vec3f(0.)) * mix(1., .80, blue); } /* a camera's film and filter hold clear sky deeper than it measures */ let k = cloudsAt(d); return vec4f(mix(c, c * k.a + k.rgb, c0.a) + flash(d, 1. - k.a) * c0.a, c0.a * k.a); }
 fn h21s(p: vec2f) -> f32 { var q = fract(vec3f(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn h22s(p: vec2f) -> vec2f { var q = fract(vec3f(p.xyx) * vec3f(.1031, .1030, .0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 /// Stars, drawn as points a pixel wide whatever the zoom. One star to each square of a fine grid over the sky, its brightness drawn from the real sky's census:
@@ -23,18 +33,18 @@ fn h22s(p: vec2f) -> vec2f { var q = fract(vec3f(p.xyx) * vec3f(.1031, .1030, .0
 fn starsAt(d: vec3f) -> vec3f {
   let a = abs(d); let m = max(a.x, max(a.y, a.z)); var q: vec2f; var f = 0.; if (m == a.x) { q = d.yz / a.x; f = select(0., 1., d.x > 0.); } else if (m == a.y) { q = d.xz / a.y; f = select(2., 3., d.y > 0.); } else { q = d.xy / a.z; f = select(4., 5., d.z > 0.); }
   let cell = floor(q * 65.); let h = h22s(cell + f * 71.3); let u = max(h21s(cell * 1.7 + f * 13.1), 2e-5); let sq = (cell + .15 + .7 * h) / 65.; var sd: vec3f; if (m == a.x) { sd = vec3f(sign(d.x), sq); } else if (m == a.y) { sd = vec3f(sq.x, sign(d.y), sq.y); } else { sd = vec3f(sq, sign(d.z)); }
-  let px = 2. / (F.proj.y * F.size.y); let band = exp(-pow(dot(d, normalize(vec3f(.42, .35, .84))), 2.) * 14.); let b = min(.0045 * pow(u, -.784) * (1. + 2.2 * band), 45.); let low = smoothstep(0., .3, d.y);
+  let px = 2. / (F.proj.y * F.size.y); let band = exp(-pow(dot(d, normalize(vec3f(.42, .35, .84))), 2.) * 14.); let b = min(.0045 * pow(u, -.784) * (1. + 2.2 * band), 14.); let low = smoothstep(0., .3, d.y);
   let tw = 1. + (1. - low * .8) * .3 * sin(F.cam.w * (4. + 9. * h.y) + 40. * h.x); return mix(vec3f(1., .82, .62), vec3f(.72, .84, 1.), h.x * h.x * (3. - 2. * h.x)) * b * tw * low * exp(-(1. - dot(d, normalize(sd))) / (.5 * px * px * .8));
 }
 /// What the car sees in a direction: the live surroundings, with the sky photo behind them. Rays that head for the road land where they really would.
 fn around(R: vec3f, p: vec3f, al: f32) -> vec3f {
   var d = R; if (R.y < -.03) { let t = (p.y - F.probe.w) / -R.y; if (t > 0. && t < 60.) { d = p + R * t - F.probe.xyz; } }
   let q = textureSampleLevel(cube, envS, d, log2(al * 620. + 1.)); if (q.a > .995) { return q.rgb; }
-  var s: vec3f; if (al < .003) { s = min(textureSampleLevel(sky, envS, envUv(R), 0.).rgb, vec3f(60.)); } else { s = textureSampleLevel(env, envS, envUv(R), sqrt(al) * 5.).rgb; } return q.rgb + s * (1. - q.a);
+  var s: vec3f; if (al < .003) { s = min(heaven(R), vec3f(60.)); } else { s = textureSampleLevel(env, envS, envUv(R), sqrt(al) * 5.).rgb; } return q.rgb + s * (1. - q.a);
 }
 /// Car surfaces: baked sky visibility, live reflections, and for the bodywork a metallic base under clear lacquer.
 fn shadeCar(p: vec3f, N: vec3f, V: vec3f, alb: vec3f, met: f32, rough: f32, coat: bool, vis: f32, ssao: f32, em: f32, px: vec2f) -> vec3f {
-  let L = F.sun.xyz; let nv = max(dot(N, V), 1e-3); let nl = max(dot(N, L), 0.); let f0 = mix(vec3f(.04), alb, met); let dif = alb * (1. - met); let R = reflect(-V, N); let ao = vis * ssao; var sh = 0.; if (nl > 0.) { sh = shadowAt(p, N, px); } let H = normalize(V + L); let nh = max(dot(N, H), 0.); let vh = max(dot(V, H), 0.); let al = max(rough * rough, .002);
+  let L = F.sun.xyz; let nv = max(dot(N, V), 1e-3); let nl = max(dot(N, L), 0.); let f0 = mix(vec3f(.04 * select(mix(1., .38, smoothstep(.42, .78, rough)), 1., coat)), alb, met); /* rubber and grained plastic are full of pits that swallow most of the sheen a smooth surface of the same stuff would have */ let dif = alb * (1. - met); let R = reflect(-V, N); let ao = vis * ssao; var sh = 0.; if (nl > 0.) { sh = shadowAt(p, N, px); } let H = normalize(V + L); let nh = max(dot(N, H), 0.); let vh = max(dot(V, H), 0.); let al = max(rough * rough, .002);
   let amb = mix(textureSampleLevel(cube, envS, N, 7.), textureSampleLevel(cube, envS, N, 8.), .5); let fill = amb.rgb + irr(N) * (1. - amb.a); var c = dif * fill * ao;
   let a2 = al * al; let k = nh * nh * (a2 - 1.) + 1.; let D = a2 / (PI * k * k); let G = .5 / max(nl * sqrt(nv * nv * (1. - a2) + a2) + nv * sqrt(nl * nl * (1. - a2) + a2), 1e-4); let Fr = f0 + (1. - f0) * pow(1. - vh, 5.); c += (dif / PI * (1. - Fr) + min(D * G, 80.) * Fr) * nl * sh * F.sunColor.rgb * PI;
   let e = vec4f(-1., -.0275, -.572, .022) * rough + vec4f(1., .0425, 1.04, -.04); let kk = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; let ab = vec2f(-1.04, 1.04) * kk + e.zw; let occ = clamp(pow(nv + ao, exp2(-16. * al - 1.)) - 1. + ao, 0., 1.); c += around(normalize(mix(R, N, al * .5)), p, al) * (f0 * ab.x + ab.y) * occ;
@@ -44,7 +54,8 @@ fn shadeCar(p: vec3f, N: vec3f, V: vec3f, alb: vec3f, met: f32, rough: f32, coat
   return c + alb * em;
 }
 /// Shadows with a real sun: it is half a degree wide, so an edge blurs with its distance from whatever casts it. First find the caster, then filter to match.
-fn shadowAt(p: vec3f, n: vec3f, px: vec2f) -> f32 {
+fn shadowAt(p: vec3f, n: vec3f, px: vec2f) -> f32 { let k = cloudShade(p); if (k < .01) { return 0.; } return k * solidShadow(p, n, px); }
+fn solidShadow(p: vec3f, n: vec3f, px: vec2f) -> f32 {
   let nl = clamp(dot(n, F.sun.xyz), 0., 1.); let c0 = cascadeSoft(p, ign(px, 11.)); if (c0 < 0) { return 1.; } let a0 = ign(px, 5.) * 2. * PI; var s = 0.;
   if (c0 == 2) { let q = p + n * (.35 + .5 * (1. - nl)); for (var i = 0; i < 6; i++) { let a = f32(i) * 2.399963 + a0; let r = sqrt((f32(i) + .5) / 6.) * 1.5; s += shadowTap(q, 2, vec2f(cos(a) * r / 8192., sin(a) * r / 2048.), .00012); } return s / 6.; }
   s = soft(p, n, nl, a0, mapOf(c0), F.cascade[c0], F.splits[c0]); if (s > 0.) { let d = F.dyn * vec4f(p, 1.); if (all(abs(d.xy) < vec2f(.96))) { s = min(s, soft(p, n, nl, a0, 4, F.dyn, 9.)); } } if (s > 0. && F.rival.w > 0.) { let d = F.dyn2 * vec4f(p, 1.); if (all(abs(d.xy) < vec2f(.96))) { s = min(s, soft(p, n, nl, a0, 5, F.dyn2, 9.)); } } return s;
@@ -60,11 +71,11 @@ fn soft(p: vec3f, n: vec3f, nl: f32, a0: f32, map: i32, M: mat4x4f, R: f32) -> f
 fn beams(p: vec3f, N: vec3f, V: vec3f, dif: vec3f, f0: vec3f, rough: f32, inv: mat4x4f) -> vec3f {
   let q = (inv * vec4f(p, 1.)).xyz; if (q.z < 1.6 || q.z > 150. || abs(q.x) > q.z * 1.4 + 4.) { return vec3f(0.); } let Nc = (inv * vec4f(N, 0.)).xyz; let Vc = (inv * vec4f(V, 0.)).xyz; var c = vec3f(0.); let a = max(rough * rough, .004); let a2 = a * a; let nv = max(dot(Nc, Vc), 1e-3);
   for (var i = 0; i < 2; i++) {
-    let v = q - vec3f(select(-.62, .62, i == 1), .16, 1.92); let d2 = dot(v, v); let L = -v / sqrt(d2); let nl = dot(Nc, L); if (nl <= 0.) { continue; } let I = lampAt(q, i);
+    let v = q - LAMP * vec3f(select(-1., 1., i == 1), 1., 1.); let d2 = dot(v, v); let L = -v / sqrt(d2); let nl = dot(Nc, L); let on = select(inv[0].w, inv[1].w, i == 1); /* 0 once it is smashed or torn off, little on a dying battery, when the filament only glows orange */ if (nl <= 0. || on <= 0.) { continue; } let I = lampAt(q, i) * exp(-bankAt(p) * sqrt(d2)) * on * mix(vec3f(1.25, .72, .30), vec3f(1.), smoothstep(.05, .7, on));
     let H = normalize(Vc + L); let nh = max(dot(Nc, H), 0.); let vh = max(dot(Vc, H), 0.); let k = nh * nh * (a2 - 1.) + 1.; let D = a2 / (PI * k * k); let G = .5 / max(nl * sqrt(nv * nv * (1. - a2) + a2) + nv * sqrt(nl * nl * (1. - a2) + a2), 1e-4); let Fr = f0 + (1. - f0) * pow(1. - vh, 5.);
     c += (dif / PI * (1. - Fr) + min(D * G, 60.) * Fr) * nl * I * PI;
   }
-  return c * vec3f(1., .80, .54);
+  return c * vec3f(1., .86, .66);
 }
 /// The sky a car hides from the ground under it.
 fn beneath(q: vec3f) -> f32 { if (abs(q.x) < 1.6 && abs(q.z) < 3.2 && q.y < .7) { return mix(textureSampleLevel(under, linS, vec2f(q.x / 3.2, q.z / 6.4) + .5, 0.).r, 1., smoothstep(.05, .6, abs(q.y))); } return 1.; }
@@ -85,7 +96,7 @@ fn ssr(p: vec3f, r: vec3f, px: vec2f) -> vec4f {
 /// Drawn rather than computed, so glass and smoke can be laid on top in the same go, before the picture ever leaves the chip.
 @fragment fn fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let px = at.xy; let g = vec2u(px); let uv = px * F.size.zw; let d = textureLoad(depth, g.xy, 0); let p = worldAt(uv, d); let V = normalize(F.cam.xyz - p); let fog = textureSampleLevel(fogT, linS, uv, 0.);
-  if (d == 0.) { var s = min(skyAt(-V), vec3f(400.)); if (F.shock.w > .003 && V.y < 0.) { s += starsAt(-V) * F.shock.w * textureSampleLevel(sky, envS, envUv(-V), 0.).a; } return vec4f(s * mix(.55, 1., fog.a) + fog.rgb, 1.); }
+  if (d == 0.) { let sk = skyAt(-V); var s = min(sk.rgb, vec3f(400.)); if (F.shock.w > .003 && V.y < 0.) { s += starsAt(-V) * F.shock.w * sk.a; } return vec4f(s * mix(.55, 1., fog.a) + fog.rgb, 1.); }
   let A = textureLoad(gA, g.xy, 0); let M = textureLoad(gN, g.xy, 0); var alb = A.rgb * A.rgb; var N = octDec(M.xy); let car = M.z > 3.5; let mz = select(M.z, M.z - 4., car); let coat = mz > 1.5; var rough = select(mz, mz - 2., coat); let leaf = max((A.a - .51) / .49, 0.); let met = select(min(A.a / .49, 1.), 0., A.a > .5); let cav = select(1., 1. + M.w, M.w <= 0.); let em = max(M.w, 0.);
   var ss = 1.; if (F.q2.x > .5) { ss = textureSampleLevel(aoT, linS, uv, 0.).r; } if (car) { return vec4f(shadeCar(p, N, V, alb, met, rough, coat, cav, ss, em, px) * fog.a + fog.rgb, 1.); }
   // Rain: water fills the pores of a surface, so it scatters less light back and looks darker and more saturated, and the film on top makes it shinier (Lagarde, "Physically based wet surfaces", 2013).
@@ -93,21 +104,21 @@ fn ssr(p: vec3f, r: vec3f, px: vec2f) -> vec4f {
   if (F.shock.y > .01 && !coat) { let w = F.shock.y; let flat = smoothstep(.80, .985, N.y); let soak = select(1., .35, leaf > 0.); alb = alb * mix(vec3f(1.), mix(vec3f(.42), alb + .32, .5), w * soak * .85); rough = mix(rough, min(rough, .30), w * .8 * mix(.4, 1., flat));
     let pud = w * flat * smoothstep(.56, .70, noise3(vec3f(p.xz * .19, 3.)) * .62 + noise3(vec3f(p.xz * .71, 7.)) * .38) * select(1., 0., leaf > 0.);
     if (pud > 0.) { var rip = vec2f(0.); /* each drop that lands sends out a ring that widens and dies in under a second */ for (var l = 0; l < 2; l++) { let g = p.xz * mix(3.1, 5.3, f32(l)) + f32(l) * 7.7; let ce = floor(g); let hh = hash3(vec3f(ce, f32(l) + 4.)); let tt = fract(F.cam.w * (1.1 + hh * .5) + hh * 7.); let o = g - ce - (.25 + .5 * vec2f(hash3(vec3f(ce, 11.)), hash3(vec3f(ce, 17.)))); let r = length(o); let wv = sin((r - tt * .55) * 60.) * smoothstep(.07, 0., abs(r - tt * .55)) * (1. - tt) * (1. - tt); rip += o / max(r, .01) * wv; } rip *= F.shock.z * .16; N = normalize(mix(N, vec3f(rip.x, 1., rip.y), pud)); rough = mix(rough, .035, pud); alb *= mix(1., .55, pud); } }
-  var ao = ss * cav * beneath((F.carInv * vec4f(p, 1.)).xyz); if (F.rival.w > 0.) { ao *= beneath((F.rivalInv * vec4f(p, 1.)).xyz); }
+  var ao = pow(ss, 1.35) * cav * beneath((F.carInv * vec4f(p, 1.)).xyz); if (F.rival.w > 0.) { ao *= beneath((F.rivalInv * vec4f(p, 1.)).xyz); }
   let nv = max(dot(N, V), 1e-3); let f0 = mix(vec3f(.04), alb, met); let dif = alb * (1. - met);
   let Ls = F.sun.xyz; let nl = max(dot(N, Ls), 0.); var c = vec3f(0.); var sh = 0.; if (leaf > 0.) { sh = shadowAt(p, normalize(N * step(0., dot(N, Ls)) * .5 + Ls), px); } else if (nl > 0.) { sh = shadowAt(p, N, px); }
   if (nl > 0.) {
     let H = normalize(V + Ls); let nh = max(dot(N, H), 0.); let vh = max(dot(V, H), 0.); let a = max(rough * rough, .004); let a2 = a * a; let k = nh * nh * (a2 - 1.) + 1.;
     let D = a2 / (PI * k * k); let G = .5 / max(nl * sqrt(nv * nv * (1. - a2) + a2) + nv * sqrt(nl * nl * (1. - a2) + a2), 1e-4); let Fr = f0 + (1. - f0) * pow(1. - vh, 5.);
-    c += (dif / PI * (1. - Fr) + min(D * G, 60.) * Fr) * nl * sh * F.sunColor.rgb * PI;
+    c += (dif / PI * (1. - Fr) + min(D * G, 60.) * Fr * select(1., .30, leaf > 0.) /* leaves and blades hang every way and hide each other's shine */) * nl * sh * F.sunColor.rgb * PI;
   }
-  if (leaf > 0.) { let th = max(dot(-N, Ls), 0.) * .75 + .25; let fw = pow(max(dot(-V, Ls), 0.), 5.); c += alb * vec3f(1.15, 1.2, .5) * F.sunColor.rgb * sh * leaf * (th * .75 + fw * 1.4) * (1. - .55 * F.car.w); }
+  if (leaf > 0.) { let th = max(dot(-N, Ls), 0.) * .75 + .25; let fw = pow(max(dot(-V, Ls), 0.), 5.); c += alb * mix(vec3f(1.15, .92, .26), vec3f(.78, 1.18, .34), clamp((alb.g - alb.r) / max(alb.g, .001) * 3., 0., 1.)) * F.sunColor.rgb * sh * leaf * (th * .62 + fw * mix(1.5, .55, step(.70, leaf))) * (1. - .82 * F.car.w); }
   let R = reflect(-V, N); var spec = textureSampleLevel(env, envS, envUv(normalize(mix(R, N, rough * rough * .6))), rough * 5.).rgb; 
   spec *= mix(1., smoothstep(-.25, .25, R.y), .85); if (rough < .34) { let s = ssr(p + N * .04, R, px); spec = mix(spec, s.rgb, s.a * smoothstep(.34, .18, rough)); }
   let e = vec4f(-1., -.0275, -.572, .022) * rough + vec4f(1., .0425, 1.04, -.04); let k = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; let ab = vec2f(-1.04, 1.04) * k + e.zw;
   // Bounce tint: deep occlusion in bright stone is never pure black.
   let aoc = max(vec3f(ao), ((ao * 2.0404 * alb - .3324 * ao) + (-4.7951 * alb + .6417)) * 0. + vec3f(ao)); c += dif * irr(N) * aoc; c += spec * (f0 * ab.x + ab.y) * mix(clamp(pow(nv + ao, exp2(-16. * rough - 1.)) - 1. + ao, 0., 1.), 1., step(rough, .06)); c += alb * em; if (F.more.x > .01) { var hl = beams(p, N, V, dif, f0, rough, F.carInv); if (F.rival.w > 0.) { hl += beams(p, N, V, dif, f0, rough, F.rivalInv); } c += hl * F.more.x * mix(.35, 1., ao); }
   if (coat) { // clear lacquer: a second, mirror-sharp layer over the colour
-    let fr = .04 + .96 * pow(1. - nv, 5.); var m = min(textureSampleLevel(sky, envS, envUv(R), 0.).rgb, vec3f(24.)); let s = ssr(p + N * .03, R, px); m = mix(m * mix(.25, 1., smoothstep(-.12, .1, R.y)), s.rgb, s.a); c = c * (1. - fr) + m * fr * mix(.35, 1., ao); let H = normalize(V + Ls); let nh = max(dot(N, H), 0.); let k = nh * nh * (.0009 - 1.) + 1.; if (nl > 0.) { c += min(.0009 / (PI * k * k) * .25, 90.) * fr * nl * shadowAt(p, N, px) * F.sunColor.rgb * PI; } }
+    let fr = .04 + .96 * pow(1. - nv, 5.); var m = min(heaven(R), vec3f(24.)); let s = ssr(p + N * .03, R, px); m = mix(m * mix(.25, 1., smoothstep(-.12, .1, R.y)), s.rgb, s.a); c = c * (1. - fr) + m * fr * mix(.35, 1., ao); let H = normalize(V + Ls); let nh = max(dot(N, H), 0.); let k = nh * nh * (.0009 - 1.) + 1.; if (nl > 0.) { c += min(.0009 / (PI * k * k) * .25, 90.) * fr * nl * shadowAt(p, N, px) * F.sunColor.rgb * PI; } }
   return vec4f(c * fog.a + fog.rgb, 1.);
 }

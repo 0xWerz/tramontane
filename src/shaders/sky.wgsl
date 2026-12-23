@@ -1,7 +1,7 @@
-// The sky at any hour, made from the one sky photograph. The clear air is worked out twice, for the sun where the photograph has it and for the sun (and moon) where they are now;
-// the photograph is then multiplied by how much brighter or dimmer, bluer or redder, each direction has become. Its clouds, haze and far hills stay; the light on them changes.
+// The sky at any hour. Its far hills and woods come from one sky photograph, relit; the air is worked out. The clear air is worked out twice, for the sun where the photograph has it and for the sun (and moon) where they are now;
+// which tells how much brighter or dimmer, bluer or redder, the light on that land has become.
 struct SkyU { sun: vec4f, sunI: vec4f, moon: vec4f, moonI: vec4f, refSun: vec4f, land: vec4f, deck: vec4f, disc: vec4f, misc: vec4f, refE: vec4f };
-// refSun.w: 1 = hand the photograph back untouched | moonI.w: how much of the moon is lit | land.rgb: sun and moon light falling straight on level ground now, refE.rgb: the same in the photograph, land.w: cloud cover | deck.rgb: cloud colour, .w: stars | disc.rgb: the sun's disc, .w: the moon's | misc: time, 1 = for measuring light only, 1/size
+// moonI.w: how much of the moon is lit | land.rgb: sun and moon light falling straight on level ground now, refE.rgb: the same in the photograph, land.w: cloud cover | deck.rgb: cloud colour, .w: stars | disc.rgb: the sun's disc, .w: the moon's | misc: time, 1 = for measuring light only, 1/size
 @group(0) @binding(0) var<uniform> U: SkyU;
 @group(0) @binding(1) var photo: texture_2d<f32>;
 @group(0) @binding(2) var lutNow: texture_2d<f32>;
@@ -57,15 +57,12 @@ fn fbm2(p: vec2f) -> f32 { return vn(p) * .5 + vn(p * 2.03 + 11.) * .25 + vn(p *
 }
 @fragment fn lut(@builtin(position) p: vec4f) -> @location(0) vec4f { let d = lutDir(p.xy / vec2f(256., 128.)); var c = rgbOf(air(d, U.sun.xyz, 0), air(d, U.sun.xyz, 1)) * U.sunI.rgb; if (U.moonI.r + U.moonI.b > 0.) { c += rgbOf(air(d, U.moon.xyz, 0), air(d, U.moon.xyz, 1)) * U.moonI.rgb; } return vec4f(c, 1.); }
 @fragment fn relight(@builtin(position) at: vec4f) -> @location(0) vec4f {
-  let uv = at.xy * U.misc.zw; let t = uv.y * PI; let f = uv.x * 2. * PI; let d = vec3f(sin(t) * cos(f), cos(t), sin(t) * sin(f)); let P = textureSampleLevel(photo, smp, uv, 0.).rgb; if (U.refSun.w > .5) { var open0 = 1.; let e0 = PI / 2. - t; if (e0 < .21) { open0 = 1. - smoothstep(.74, .52, P.b / max(P.g, 1e-4)) * smoothstep(.21, .15, e0); } if (e0 < -.012) { open0 = 0.; } return vec4f(P, open0); }
+  let uv = at.xy * U.misc.zw; let t = uv.y * PI; let f = uv.x * 2. * PI; let d = vec3f(sin(t) * cos(f), cos(t), sin(t) * sin(f)); let P = textureSampleLevel(photo, smp, uv, 0.).rgb; 
   let el = asin(clamp(d.y, -1., 1.)); let Ln = textureSampleLevel(lutNow, smp, lutUv(d), 0.).rgb; let Lr = max(textureSampleLevel(lutRef, smp, lutUv(d), 0.).rgb, vec3f(1e-5));
-  // the photograph's own sun and its glare are taken out: inside 9 degrees it is filled with clear air as the model has it, matched to how the photograph compares with the model on the ring just outside
-  let ca = dot(d, U.refSun.xyz); let ang = acos(clamp(ca, -1., 1.)); var S = P;
-  if (ang < .16) { let B1 = normalize(cross(U.refSun.xyz, vec3f(0., 1., 0.))); let B2 = cross(U.refSun.xyz, B1); var k = vec3f(0.); for (var i = 0; i < 12; i++) { let q = f32(i) * PI / 6.; let dr = normalize(U.refSun.xyz * cos(.17) + (B1 * cos(q) + B2 * sin(q)) * sin(.17)); k += textureSampleLevel(photo, smp, envUv(dr), 0.).rgb / max(textureSampleLevel(lutRef, smp, lutUv(dr), 0.).rgb, vec3f(1e-5)); } S = mix(P, k / 12. * Lr, smoothstep(.16, .10, ang)); }
-  var c = S * min(Ln / Lr, vec3f(60.));
+  var c = Ln; // the air itself is the model's alone; of the photograph only the land remains, and the clouds are laid over it afterwards (clouds.wgsl)
   // the far hills and woods are told from sky by their colour and darkness, and get the light that falls on ground instead
   var eN = vec3f(0.); var eR = vec3f(0.); for (var k = 0; k < 7; k++) { var q = vec3f(0., 1., 0.); if (k > 0) { let a = f32(k) * PI / 3.; q = vec3f(.819 * cos(a), .574, .819 * sin(a)); } eN += textureSampleLevel(lutNow, smp, lutUv(q), 0.).rgb * q.y; eR += textureSampleLevel(lutRef, smp, lutUv(q), 0.).rgb * q.y; } let ground = (U.land.rgb + eN * (PI / 4.44) * (1. - U.land.w * .72) + vec3f(.0010, .0014, .0021)) / (U.refE.rgb + eR * (PI / 4.44));
-  var land = 0.; if (el < .21) { land = max(smoothstep(.74, .52, P.b / max(P.g, 1e-4)), smoothstep(.4, .18, lum(P) / max(lum(Lr), 1e-4))) * smoothstep(.21, .15, el); } if (el < -.012) { land = 1.; } c = mix(c, P * ground, land);
+  var land = 0.; if (el < .36) { land = max(smoothstep(.74, .52, P.b / max(P.g, 1e-4)), smoothstep(.4, .18, lum(P) / max(lum(Lr), 1e-4))) * smoothstep(.36, .31, el) * (1. - smoothstep(.12, .17, el) * smoothstep(.75, 1.05, lum(P) / max(lum(Lr), 1e-4))) /* that high up only the photograph's own sun and clouds are so bright */; } if (el < -.012) { land = 1.; } c = mix(c, P * ground, land);
   let open = (1. - land) * (1. - U.land.w);
   if (U.land.w > 0.) { let q = d.xz / max(d.y + .1, .04); let n = fbm2(q * .9 + vec2f(U.misc.x * .004, 0.)); let low = fbm2(q * 3.1 - vec2f(U.misc.x * .009, 3.)); c = mix(c, U.deck.rgb * (.62 + .55 * n + .22 * low) * mix(1.22, .9, smoothstep(0., .7, d.y)), U.land.w * (1. - land)); }
   if (U.misc.y < .5) {
@@ -74,4 +71,11 @@ fn fbm2(p: vec2f) -> f32 { return vn(p) * .5 + vn(p * 2.03 + 11.) * .25 + vn(p *
     let cm = dot(d, U.moon.xyz); if (cm > .99997 && U.disc.w > 0.) { let R = normalize(cross(vec3f(0., 1., 0.), U.moon.xyz)); let Uu = cross(U.moon.xyz, R); let x = dot(d, R) / .0056; let y = dot(d, Uu) / .0056; let r2 = x * x + y * y; if (r2 < 1.) { let n = R * x + Uu * y - U.moon.xyz * sqrt(1. - r2); let lit = max(dot(n, U.sun.xyz), 0.); c += vec3f(1., .97, .9) * U.disc.w * (pow(lit, .6) + .006) * (.72 + .5 * fbm2(vec2f(x, y) * 2.2 + 3.)) * smoothstep(1., .9, r2) * open; } }
   }
   return vec4f(c, open); // the fourth number says how much open sky this is, so stars know where they may show
+}
+@group(0) @binding(6) var cloudMap: texture_2d_array<f32>;
+@group(0) @binding(7) var<uniform> pick: vec4f; // which of the three pictures of the clouds, size of this one, looks per point along each side
+/// Air, hills and clouds put together: what windows mirror, what rough surfaces are lit by, and what the light is measured from.
+@fragment fn gather(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  let c = textureSampleLevel(photo, smp, at.xy / pick.yz, 0.); var k = vec4f(0.); let n = i32(pick.w); for (var i = 0; i < n * n; i++) { let uv = (at.xy - .5 + (vec2f(f32(i % n), f32(i / n)) + .5) / f32(n)) / pick.yz; let el = PI / 2. - uv.y * PI; if (el < .004) { k += vec4f(0., 0., 0., 1.); } else { k += textureSampleLevel(cloudMap, smp, vec2f(uv.x, clamp(pow(el / (PI / 2.), .625), .0015, .9985)), i32(pick.x), 0.); } } k /= f32(n * n);
+  return vec4f(mix(c.rgb, c.rgb * k.a + k.rgb, c.a), c.a * k.a);
 }

@@ -1,7 +1,9 @@
 struct Frame {
   viewProj: mat4x4f, viewProjNJ: mat4x4f, prevViewProj: mat4x4f, invViewProj: mat4x4f, view: mat4x4f, cascade: array<mat4x4f, 3>,
-  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f,
-}; // cam.w time | sun.w unused | sunColor.w fog density | jitter.z frame, .w near | fx: wetness, flash, hurt, exposure | splits: cascade radii
+  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f, look: vec4f, cl0: vec4f, cl1: vec4f, cl2: vec4f, cl3: vec4f, warm: vec4f, storm: vec4f, bolt: vec4f,
+};
+// storm: where its front and its back edge stand, metres along the wind from the middle of the valley, how much of it there is, how much light a stroke of lightning throws over the land | bolt: which way the stroke is, how bright, how high it starts (as a slope), its shape // cl0: how far the clouds have moved since each of the two pictures of them was drawn, seen from the camera; cl1: over the ground; cl2: how far the newer has taken over, their height, which two pictures; cl3: width of the shadow picture in km, 1 when there are any
+// look: gear (0 when going backwards), what turns metres a second into the speed shown, the white balance for red and for blue | cam.w time | sun.w unused | sunColor.w fog density | jitter.z frame, .w near | fx: wetness, flash, hurt, exposure | splits: cascade radii
 // wear: mud, dust, which shadow maps are showing | dyn: the car's own shadow map, dyn2 and rivalInv: the same for the other car in a race, rival.w: 1 if there is one | dents: where on the car (its own space), how deep
 // q: grass thickness, where grass ends, shadow samples, fog steps | q2: ambient shading directions, mirror reflections, 1 when the sky has been relit, where grass starts to thin
 // more: headlamps on (0 to 1), lamps lit in windows, how far the leaves have turned (below zero: how fresh the spring green is), how bare the trees are
@@ -27,8 +29,25 @@ fn envUv(d: vec3f) -> vec2f { return vec2f(fract(atan2(d.z, d.x) / (2. * PI) + 1
 fn irr(n: vec3f) -> vec3f { let s = F.sh; let c = max(s[0].rgb + s[1].rgb * n.y + s[2].rgb * n.z + s[3].rgb * n.x + s[4].rgb * n.x * n.y + s[5].rgb * n.y * n.z + s[6].rgb * (3. * n.z * n.z - 1.) + s[7].rgb * n.x * n.z + s[8].rgb * (n.x * n.x - n.y * n.y), vec3f(0.)); return mix(vec3f(dot(c, vec3f(.2126, .7152, .0722))), c, .80) * vec3f(1.03, 1., .97); }
 fn lum(c: vec3f) -> f32 { return dot(c, vec3f(.2126, .7152, .0722)); }
 
-/// The year turning. Only what is green changes: in autumn it goes yellow and then rust, a patch of wood at a time; by winter what is left is straw and brown; in spring the green is fresh.
-fn season(c: vec3f, p: vec2f) -> vec3f { let t = F.more.z; let b = F.more.w; if (abs(t) + b < .01) { return c; } let l = lum(c); let green = clamp((c.g - max(c.r * .92, c.b)) * 16., 0., 1.); if (t < 0.) { return mix(c, c * vec3f(.86, 1.08, .80), -t * green); }
-  let n = noise3(vec3f(p * .013, 5.)); var o = mix(c, l * mix(vec3f(2.3, 1.45, .30), vec3f(2.0, .86, .26), n), t * green * (.5 + .5 * n)); return mix(o, l * vec3f(1.38, 1.14, .72), b * green * .85); }
+/// The year turning, on the ground: grass goes on growing through a mild winter, only duller and mixed with straw; in spring it is fresh.
+fn season(c: vec3f, p: vec2f) -> vec3f { let t = F.more.z; let b = F.more.w; if (abs(t) + b < .01) { return c; } let l = lum(c); let green = clamp((c.g - max(c.r * .92, c.b)) / max(c.g, .002) * 3.2, 0., 1.); if (t < 0.) { return mix(c, c * vec3f(.86, 1.08, .80), -t * green); }
+  let n = noise3(vec3f(p * .013, 5.)) * .6 + noise3(vec3f(p * .21, 6.)) * .4; var o = mix(c, l * vec3f(1.55, 1.12, .42), t * green * .55 * n); return mix(o, l * vec3f(1.22, .98, .52), b * green * mix(.25, .95, n)); }
+/// How many of a plant's leaves are down, 0 to 1. keep: what it holds on to through the winter, 1 for an evergreen.
+fn bald(keep: f32) -> f32 { return (1. - keep) * clamp(smoothstep(.04, .55, F.more.w) + max(F.more.z, 0.) * .24, 0., 1.); }
+/// A leaf at this time of year. Every tree turns in its own week and to its own colour, from the outside of the crown inwards; what still hangs on in winter is brown. An evergreen only looks a little darker.
+fn turned(c: vec3f, seed: f32, keep: f32, spot: f32) -> vec3f { let t = F.more.z; let b = smoothstep(.04, .55, F.more.w); if (abs(t) + b < .01) { return c; } if (t < 0.) { return mix(c, c * vec3f(1.12, 1.22, .72), -t); } if (keep > .9) { return c * mix(vec3f(1.), vec3f(.72, .74, .80), max(t, b)); }
+  let l = clamp(lum(c) / .040, .25, 2.2) * .75 + .25; let k = fract(seed * 23.7); let own = select(select(vec3f(.135, .052, .020), vec3f(.215, .092, .018), k < .72), vec3f(.245, .150, .022), k < .45); let when = smoothstep(.12, .55, t * 1.25 - fract(seed * 7.3) * .55 + (spot - .5) * .35);
+  let o = mix(c, mix(own, vec3f(.10, .052, .024), step(.90, spot)) * l, when); return mix(o, vec3f(.088, .056, .033) * l, b); }
 /// Wind as a travelling wave plus gusts; every plant and blade leans with the same field.
 fn wind(p: vec3f) -> vec2f { let t = F.cam.w; let g = noise3(vec3f(p.xz * .022 - vec2f(t * .55, t * .3), t * .05)); let r = noise3(vec3f(p.xz * .35 - vec2f(t * 2.1, t * 1.2), t * .4)) - .5; return vec2f(.86, .5) * (g * g * 1.5 + r * .55) * F.fx2.z; }
+/// The air a moving car throws about: pushed out to both sides at its nose, dragged along behind it, and torn into eddies as the two meet. In the same units as `wind`. carInv[2].w: how sharply it is turning, one over the radius.
+fn wake(p: vec3f) -> vec2f {
+  let v = F.fx2.w; if (v < 4.) { return vec2f(0.); } let q = (F.carInv * vec4f(p, 1.)).xyz; if (abs(q.x) > 9. || q.z > 7. || q.z < -36.) { return vec2f(0.); }
+  let back = max(-q.z - 1.6, 0.); let x = q.x - F.carInv[2].w * back * back * .5; let e = (q.z - 1.3) / 2.3; let push = sign(x) * exp(-max(abs(x) - .9, 0.) / 1.5) * exp(-e * e) * .34 * v; let wide = 1.25 + .17 * back;
+  let pull = .46 * v * exp(-back / 11.) * exp(-x * x / (wide * wide)) * smoothstep(0., 2.2, back); let t = F.cam.w; let eddy = (sin(t * 17. + p.x * 2.3 + p.z * 1.7) + sin(t * 27. - p.x * 3.1 + p.z * 4.3) * .6) * pull * .45;
+  return (vec2f(F.carInv[0].x, F.carInv[2].x) * (push + eddy) + vec2f(F.carInv[0].z, F.carInv[2].z) * pull) / 9.;
+}
+/// Fog lying in the low ground (almanac.ts says when): how thick it is at a spot, per metre. It has a top, like water in a bowl, but the top heaves slowly and tongues of it reach up the slopes. carInv[3].w: how thick; rivalInv[3].w: how high.
+fn bankAt(p: vec3f) -> f32 { let b = F.carInv[3].w; let h = p.y - F.rivalInv[3].w; if (b <= 0. || h > 9.) { return 0.; } let t = F.cam.w; let lift = (noise3(vec3f(p.xz * .011 + vec2f(t * .012, t * .007), 3.)) - .5) * 9. + (noise3(vec3f(p.xz * .05 - vec2f(t * .03, 0.), p.y * .12 + t * .02)) - .5) * 4.; return b * smoothstep(2.2, -3.4, h - lift) * (.55 + .9 * noise3(vec3f(p.xz * .028 + vec2f(t * .05, t * .03), p.y * .09))); }
+/// How much of it the light has come through to get there.
+fn bankOver(p: vec3f) -> f32 { let b = F.carInv[3].w; if (b <= 0.) { return 0.; } return b * .9 * max(F.rivalInv[3].w - p.y, 0.) / max(F.sun.y, .10); }
