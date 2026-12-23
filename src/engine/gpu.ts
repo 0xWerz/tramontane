@@ -19,8 +19,7 @@ export async function initGpu(canvas: HTMLCanvasElement, onLost: (why: string) =
     requiredLimits: {
       maxBufferSize: Math.min(L.maxBufferSize, 1 << 30),
       maxStorageBufferBindingSize: Math.min(L.maxStorageBufferBindingSize, 1 << 30),
-      maxStorageBuffersPerShaderStage: Math.min(L.maxStorageBuffersPerShaderStage, 10),
-      maxSampledTexturesPerShaderStage: Math.min(L.maxSampledTexturesPerShaderStage, 24),
+      // Nothing else is asked for on purpose, however much this card could do. The rest stays at what every card has, so that a shader too big for a small laptop fails here as well, and not only on a friend's computer.
     },
   });
   device.lost.then(i => { if (i.reason !== 'destroyed') onLost(i.message); });
