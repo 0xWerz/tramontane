@@ -4,17 +4,26 @@
 @group(0) @binding(2) var shadowMap: texture_depth_2d_array;
 @group(0) @binding(3) var shadowCmp: sampler_comparison;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(8) var brief: texture_2d_array<f32>; // see brief.wgsl: it settles nearly every step, and only the rest need the full map
-@group(0) @binding(9) var farBrief: texture_2d<f32>;
+/// How thick the mist is at a spot: it lies in the low ground, in banks that drift.
+fn mist(p: vec3f) -> f32 { return F.sunColor.w * (exp(-max(p.y + 14., 0.) * .085) * mix(.2, 2.4, noise3(p * vec3f(.010, .05, .010) + vec3f(F.cam.w * .03, 0., F.cam.w * .02))) * 3.2 + .55); }
+fn glow(inv: mat4x4f, dir: vec3f, far: f32, j: f32) -> vec3f {
+  let o = (inv * vec4f(F.cam.xyz, 1.)).xyz; let v = (inv * vec4f(dir, 0.)).xyz; var a = 0.; var b = min(far, 95.); let z0 = LAMP.z + .05; if (abs(v.z) > 1e-4) { let t = (z0 - o.z) / v.z; if (v.z > 0.) { a = max(a, t); } else { b = min(b, t); } } else if (o.z < z0) { return vec3f(0.); } if (b <= a) { return vec3f(0.); }
+  /* most of the steps go where the ray passes nearest to the lamps */ let near = clamp(dot(vec3f(0., LAMP.y, LAMP.z) - o, v), a, b); let d0 = max(length(o + v * near - vec3f(0., LAMP.y, LAMP.z)), .25); let A = atan((a - near) / d0); let B = atan((b - near) / d0); var s = 0.;
+  for (var i = 0; i < 10; i++) { let t = near + d0 * tan(mix(A, B, (f32(i) + j) / 10.)); let q = o + v * t; let w = (B - A) / 10. * (d0 + (t - near) * (t - near) / d0); let p = F.cam.xyz + dir * t; var I = 0.; for (var k = 0; k < 2; k++) { let on = select(inv[0].w, inv[1].w, k == 1); if (on <= 0.) { continue; } let l = q - LAMP * vec3f(select(-1., 1., k == 1), 1., 1.); let d2 = max(dot(l, l), .02); let n = l / sqrt(d2); let mu = dot(v, -n); let ph = mix(.09, .4512 / (4. * PI * pow(1.5476 - 1.48 * mu, 1.5)), .7); let wide = exp(-dot(n.xy, n.xy) * 9.) * step(0., n.z); I += (lampAt(q, k) * exp(-n.y * n.y * 14.) * smoothstep(.0, .35, n.z) + 2600. * .045 * wide / d2) * ph * on; } let low = bankAt(p); s += min(I, 60.) * (mist(p) + low) * exp(-low * (t + length(q - vec3f(0., LAMP.y, LAMP.z)))) * w; }
+  return s * vec3f(1., .87, .69) * 1.0;
+}
+@group(0) @binding(9) var brief: texture_2d<f32>; // see brief.wgsl: it settles nearly every step, and only the rest need the full map
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let px = vec2f(g.xy) * 2. + 1.; let d = textureLoad(depth, vec2i(px), 0); let e = worldAt(px * F.size.zw, d) - F.cam.xyz; let far = min(length(e), 1100.); let dir = normalize(e);
-  let mu = dot(dir, F.sun.xyz); let gg = .74; let phase = mix(.08, (1. - gg * gg) / (4. * PI * pow(1. + gg * gg - 2. * gg * mu, 1.5)), .8);
+  let mu = dot(dir, F.sun.xyz); let gg = .66; let phase = mix(.08, (1. - gg * gg) / (4. * PI * pow(1. + gg * gg - 2. * gg * mu, 1.5)), .55);
   let amb = max(F.sh[0].rgb, vec3f(0.)) * .9; var L = vec3f(0.); var T = 1.; let j = ign(vec2f(g.xy), 3.); let N = i32(F.q.w); var o: array<vec3f, 3>; var v: array<vec3f, 3>; for (var c = 0; c < 3; c++) { o[c] = (F.cascade[c] * vec4f(F.cam.xyz, 1.)).xyz; v[c] = (F.cascade[c] * vec4f(dir, 0.)).xyz; }
   for (var i = 0; i < N; i++) {
     let a = f32(i) / f32(N); let b = f32(i + 1) / f32(N); let t0 = far * a * a; let t1 = far * b * b; let p = F.cam.xyz + dir * mix(t0, t1, j); let ds = t1 - t0;
-    let rho = F.sunColor.w * (exp(-max(p.y + 14., 0.) * .085) * mix(.2, 2.4, noise3(p * vec3f(.010, .05, .010) + vec3f(F.cam.w * .03, 0., F.cam.w * .02))) * 3.2 + .55);
-    let t = mix(t0, t1, j); var s = 1.; for (var c = 0; c < 3; c++) { let q = o[c] + v[c] * t; if (all(abs(q.xy) < vec2f(.97))) { let uv = vec2f(q.x * .5 + .5, .5 - q.y * .5); if (c == 2) { let z = q.z + .0009; let b = textureLoad(farBrief, vec2i(uv * vec2f(textureDimensions(farBrief))), 0).xy; if (z < b.x) { s = 0.; } else if (z < b.y) { s = textureSampleCompareLevel(farMap, shadowCmp, uv, z); } } else { let z = q.z + .0004; let b = textureLoad(brief, vec2i(uv * 256.), mapOf(c), 0).xy; if (z < b.x) { s = 0.; } else if (z < b.y) { s = textureSampleCompareLevel(shadowMap, shadowCmp, uv, mapOf(c), z); } } break; } }
-    let tr = exp(-rho * ds); L += T * (1. - tr) * (F.sunColor.rgb * phase * s + amb ); T *= tr;
+    let low = bankAt(p); let along = dot(p.xz, vec2f(.8645, .5026)); let rho = mist(p) + low + .00065 * F.storm.z * (1. - F.shock.z) * smoothstep(250., 900., min(F.storm.x - along, along - F.storm.y)); let again = .055 * exp(-.35 * bankOver(p)) * step(1e-6, low); /* inside a fog light has been scattered so often that it comes from everywhere */
+    let t = mix(t0, t1, j); var s = 1.; for (var c = 0; c < 3; c++) { let q = o[c] + v[c] * t; if (all(abs(q.xy) < vec2f(.97))) { let uv = vec2f(q.x * .5 + .5, .5 - q.y * .5); if (c == 2) { let z = q.z + .0009; let b = textureLoad(brief, vec2i(uv * vec2f(1024., 256.)), 0).xy; if (z < b.x) { s = 0.; } else if (z < b.y) { s = textureSampleCompareLevel(farMap, shadowCmp, uv, z); } } else { let z = q.z + .0004; let b = textureLoad(brief, vec2i(uv * 256.) + vec2i(256 * mapOf(c), 256), 0).xy; if (z < b.x) { s = 0.; } else if (z < b.y) { s = textureSampleCompareLevel(shadowMap, shadowCmp, uv, mapOf(c), z); } } break; } }
+    let tr = exp(-rho * ds); L += T * (1. - tr) * (F.sunColor.rgb * (phase * s * cloudShade(p) + again) + amb); T *= tr;
   }
+  // The headlamps' own beams, standing in the mist: marched apart, in the short stretch of air in front of the car, because close to the lamp the light falls away faster than the long steps above could follow
+  if (F.more.x > .01) { L += glow(F.carInv, dir, far, j) * F.more.x; if (F.rival.w > 0.) { L += glow(F.rivalInv, dir, far, j) * F.more.x; } }
   textureStore(dst, g.xy, vec4f(L, T));
 }

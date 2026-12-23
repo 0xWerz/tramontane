@@ -6,7 +6,7 @@ const WANTED: GPUFeatureName[] = ['timestamp-query', 'shader-f16', 'rg11b10ufloa
 export const card = { name: '', first: '' };
 export interface Gpu {
   device: GPUDevice; queue: GPUQueue; canvas: HTMLCanvasElement; context: GPUCanvasContext; format: GPUTextureFormat;
-  has(f: GPUFeatureName): boolean; profiler: Profiler;
+  has(f: GPUFeatureName): boolean; profiler: Profiler; /** The chip draws a picture tile by tile in its own small memory: Apple's, and those in phones. */ tiled: boolean;
 }
 
 export async function initGpu(canvas: HTMLCanvasElement, onLost: (why: string) => void): Promise<Gpu> {
@@ -19,8 +19,7 @@ export async function initGpu(canvas: HTMLCanvasElement, onLost: (why: string) =
     requiredLimits: {
       maxBufferSize: Math.min(L.maxBufferSize, 1 << 30),
       maxStorageBufferBindingSize: Math.min(L.maxStorageBufferBindingSize, 1 << 30),
-      maxStorageBuffersPerShaderStage: Math.min(L.maxStorageBuffersPerShaderStage, 10),
-      maxSampledTexturesPerShaderStage: Math.min(L.maxSampledTexturesPerShaderStage, 24),
+      // Nothing else is asked for on purpose, however much this card could do. The rest stays at what every card has, so that a shader too big for a small laptop fails here as well, and not only on a friend's computer.
     },
   });
   device.lost.then(i => { if (i.reason !== 'destroyed') onLost(i.message); });
@@ -28,7 +27,7 @@ export async function initGpu(canvas: HTMLCanvasElement, onLost: (why: string) =
   const context = canvas.getContext('webgpu') as GPUCanvasContext;
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: 'opaque' });
-  return { device, queue: device.queue, canvas, context, format, has: f => device.features.has(f), profiler: new Profiler(device) };
+  return { device, queue: device.queue, canvas, context, format, has: f => device.features.has(f), profiler: new Profiler(device), tiled: /^(apple|arm|qualcomm|img-tec|broadcom)/.test(I?.vendor ?? '') };
 }
 
 /** Compiles WGSL and fails loudly with the offending source line, rather than leaving a blank screen. */
