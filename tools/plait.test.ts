@@ -1,0 +1,5 @@
+import { expect, test } from 'bun:test'; import fs from 'node:fs'; import { plait, unplait } from '../src/engine/plait';
+const cost = (b: Uint8Array) => Bun.gzipSync(b as Uint8Array<ArrayBuffer>, { level: 1 }).length, same = (a: Uint8Array) => { const p = plait(a, cost), q = new Uint8Array(unplait(p.buffer as ArrayBuffer)); return q.length === a.length && Buffer.compare(q, a) === 0; };
+for (const f of ['plants.bin', 'cars/mistral.bin']) test(`${f} comes back byte for byte`, () => { const a = new Uint8Array(fs.readFileSync(`public/assets/${f}`)); expect(same(a)).toBe(true); expect(same(a.slice(0, 3e5 + 7))).toBe(true); }, 30000);
+test('odd sizes and wild numbers survive', () => { for (const n of [0, 1, 3, 27, 29, 262144, 262145, 300003]) { const a = new Uint8Array(n); let s = 7; for (let i = 0; i < n; i++) { s = Math.imul(s, 1103515245) + 12345; a[i] = i % 3000 < 1500 ? s >> 16 : i / 28; } expect(same(a)).toBe(true); } });
+test('a plain file is left as it is', () => { const b = new Uint8Array([80, 170, 0, 0, 123, 125, 0, 0, 1]).buffer; expect(unplait(b)).toBe(b); });
