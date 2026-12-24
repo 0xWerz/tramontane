@@ -43,7 +43,9 @@ fn seen(s: vec2i) -> vec3f { return enc(min(max(textureLoad(cur, s, 0).rgb, vec3
   var thin = 0.; for (var k = 0; k < 4; k++) { if (Y[4] > K[6].x * max(Y[k], Y[8 - k])) { thin = 1.; } }
   // the spread seen in the last few frames counts too: when the samples miss a thin dark line, or a leaf that is only there in some frames, what is remembered of it is not wrong
   let spread = max(sd, W0.xyz * mix(K[6].y, K[6].y * .6, clamp(fast / 8., 0., 1.)) * (1. - news));
-  textureStore(madeWide, g.xy, vec4f(spread, max(thin, kept * (1. - lost)))); textureStore(tone, g.xy, vec4f(seen(q), 0.));
+  textureStore(madeWide, g.xy, vec4f(spread, max(thin, kept * (1. - lost)))); 
+  // a single drawn pixel of sky between needles, with the tree all round it: rebuilt it would be a white dot. It gives most of its light to its neighbours
+  var walls = 0; for (var k = 0; k < 9; k++) { if (Y[k] > Y[4] * 1.25 + 1e-9) { walls++; } } var here = seen(q); if (walls >= 7) { here = mix(here, (m1 * 9. - here) / 8., .6); } textureStore(tone, g.xy, vec4f(here, 0.));
   textureStore(made, g.xy, vec4f(v, z, max(lost, (1. - clear) * K[1].y)));
 }
 fn history(uv: vec2f) -> vec4f { // a sharp cubic: keeps detail that plain bilinear would blur away
