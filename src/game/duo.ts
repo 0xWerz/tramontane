@@ -3,15 +3,17 @@
  * So every bump, mark and dent happens on both sides by itself, and nothing ever stutters because a message was late.
  * One of the two leads: their computer decides when a scene begins. If they leave, the other one has the whole story already, and goes on. */
 import { clamp } from '../engine/math'; import { relay } from './crowd'; import type { Car, Drive } from './car'; import type { Parts } from './parts';
-const WRAP = 600000 /* ms: short enough that a small number still holds it to a tenth of a millisecond */, BEAT = 1000 / 30, STATE = 40, LOOK = 6, BLOW = 9, VERSION = 3, RAD = 60 / (2 * Math.PI);
+const WRAP = 600000 /* ms: short enough that a small number still holds it to a tenth of a millisecond */, BEAT = 1000 / 30, STATE = 40, LOOK = 6, BLOW = 9, VERSION = 4, RAD = 60 / (2 * Math.PI);
 const Kind = { State: 1, Look: 2, Blows: 3, Piece: 4 } as const, PIECE = 236, Flag = { Hand: 1, Boost: 2, Analog: 4, Back: 8, Taken: 16 } as const;
 /** Where the story is: enough to start it, or to walk in on it. */
-export interface Where { at: number; hours: number; found: boolean; /** Whether it begins with the opening film. */ film: boolean; paint: string; /** The scene after the first night, and where the two of you have stopped for good: sample, side, clothes, one after the other. */ sc?: number; stood?: number[] }
+export interface Where { at: number; hours: number; found: boolean; /** Whether it begins with the opening film. */ film: boolean; paint: string; /** The scene after the first night, and where the two of you have stopped for good: sample, side, clothes, one after the other. */ sc?: number; stood?: number[]; /** How far into that scene (Mark in story.ts). */ mk?: number[] }
 /** What somebody who arrives in the middle needs to know besides: which scene is on, and since when. */
-export interface Midway extends Where { scene: '' | 'opening' | 'wreck'; since: number; /** How many of the scene's steps are done, and what they were told; how far into its film it is, below zero if none is on. */ st?: number; xs?: number[]; rt?: number }
+export interface Midway extends Where { scene: '' | 'opening' | 'wreck'; since: number }
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'; export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => LETTERS[b % LETTERS.length]).join('');
 /** The code in what somebody typed or pasted: the code itself, or the whole link. */
 export const codeIn = (s: string) => /with=([a-z0-9]{5,16})/i.exec(s)?.[1].toLowerCase() ?? /^\s*([a-z0-9]{5,16})\s*$/i.exec(s)?.[1].toLowerCase() ?? '';
+/** The relay lets nothing longer than 300 characters through. Whoever has been stopped often leaves out the oldest of those who stand there. */
+export const fitted = <T extends { w: Where }>(q: T): T => { let w = q.w; while (JSON.stringify({ ...q, w }).length > 300 && w.stood?.length) w = { ...w, stood: w.stood.slice(3) }; return { ...q, w }; };
 export class Duo {
   /** Empty while nobody was asked along. */ code = ''; /** The friend's computer is connected. */ here = false; /** They have loaded the game and pressed something. */ ready = false; /** This computer decides when things begin. */ lead = true; /** This player is at the wheel. */ drives = true; /** How far their game has loaded, 0 to 1. */ loaded = 0; /** Something to tell the player about the connection. */ trouble = '';
   /** Where the friend looks, in the car: round to the left and down, or null when their camera is not in their head. */ gaze: [number, number] | null = null; /** The story's hour, as the driver's computer has it. */ hours = 0; /** The driver has taken the wheel after the opening film. */ taken = false; /** The driver is taking time back. */ rewinding = false;
@@ -51,7 +53,7 @@ export class Duo {
     else if (q.t === 'seats') { this.drives = !q.drives; this.s = null; this.onChange(); }
     else if (q.t === 'begin') this.onBegin(q.w as Where, Number(q.at)); else if (q.t === 'sync') this.onSync(q.w as Midway); else this.onTold(q);
   }
-  /** The one who leads says when. */ begin(w: Where, wait = 1700) { const at = this.now() + wait; this.tell({ t: 'begin', w, at }); this.onBegin(w, at); } sync(w: Midway) { this.tell({ t: 'sync', w }); }
+  /** The one who leads says when. */ begin(w: Where, wait = 1700) { const at = this.now() + wait; const q = fitted({ t: 'begin', w, at }); this.tell(q); this.onBegin(q.w, at); } sync(w: Midway) { this.tell(fitted({ t: 'sync', w })); }
   // ---- the car
   /** What a crash does to the metal is worked out once, by whoever drives, and told to the other: two computers would never bend it alike. */
   mind(parts: Parts) {

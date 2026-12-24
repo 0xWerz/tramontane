@@ -1,0 +1,5 @@
+// What is sent to a friend who gets in must pass through the relay, which drops everything over 300 characters.
+import { expect, test } from 'bun:test'; import { fitted, type Midway } from '../src/game/duo';
+const long = (stood: number): Midway => ({ at: 3141, hours: 102.33333, found: true, film: false, paint: 'midnight', sc: 5, scene: '', since: 1798135791234.5677, stood: Array.from({ length: stood * 3 }, (_, i) => [2718 + i, -6.5, .37][i % 3]), mk: [12, 6399, -120, 6388, 1, 0, 0, 6120, 0, 0, 0, 0, 0, 0, 0, 0, 1] });
+test('the longest possible note still fits, and only the oldest of those who stand there are left out', () => { const w = long(8), q = fitted({ t: 'sync', w }); expect(JSON.stringify({ t: 'sync', w }).length).toBeGreaterThan(300); expect(JSON.stringify(q).length).toBeLessThanOrEqual(300); expect(q.w.stood!.length % 3).toBe(0); expect(q.w.stood!.length).toBeGreaterThan(5); expect(q.w.stood!.at(-3)).toBe(w.stood!.at(-3)!); expect(q.w.mk).toEqual(w.mk); });
+test('a short one stays as it is', () => { const w = long(1); expect(fitted({ t: 'sync', w }).w).toEqual(w); });
