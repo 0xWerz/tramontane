@@ -205,7 +205,7 @@ fn shadeHair(p: vec3f, T: vec3f, N: vec3f, V: vec3f, tone: f32, along: f32, deep
   if (nl > 0.) {
     let H = normalize(V + Ls); let nh = max(dot(N, H), 0.); let vh = max(dot(V, H), 0.); let a = max(rough * rough, .004); let a2 = a * a; let k = nh * nh * (a2 - 1.) + 1.;
     let D = a2 / (PI * k * k); let G = .5 / max(nl * sqrt(nv * nv * (1. - a2) + a2) + nv * sqrt(nl * nl * (1. - a2) + a2), 1e-4); let Fr = f0 + (1. - f0) * pow(1. - vh, 5.);
-    c += (dif / PI * (1. - Fr) + min(D * G, 60.) * Fr * select(1., .30, leaf > 0.) /* leaves and blades hang every way and hide each other's shine */) * nl * sh * F.sunColor.rgb * PI;
+    c += (dif / PI * (1. - Fr) + min(D * G, 60.) * Fr * select(1., .05, leaf > 0.) /* leaves and blades hang every way and hide each other's shine: with more of it every wood against the sun stands there as if in frost */) * nl * sh * F.sunColor.rgb * PI;
   }
   if (leaf > 0.) { let th = max(dot(-N, Ls), 0.) * .75 + .25; let fw = pow(max(dot(-V, Ls), 0.), 5.); c += alb * mix(vec3f(1.15, .92, .26), vec3f(.78, 1.18, .34), clamp((alb.g - alb.r) / max(alb.g, .001) * 3., 0., 1.)) * F.sunColor.rgb * sh * leaf * (th * .62 + fw * mix(1.5, .55, step(.70, leaf))) * (1. - .82 * F.car.w); }
   let R = reflect(-V, N); var spec = textureSampleLevel(env, envS, envUv(normalize(mix(R, N, rough * rough * .6))), rough * 5.).rgb; 
