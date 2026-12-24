@@ -22,3 +22,17 @@ fn rainIn(d: vec3f, dist: f32, near: f32) -> vec3f {
   }
   return c * .42;
 }
+/// The same for the modes below Maximum: a pixel hardly ever holds two drops, so the light on them is worked out once, where the brightest is, and not for each of the four tubes.
+fn rainFew(d: vec3f, dist: f32, near: f32) -> vec3f {
+  let fwd = normalize(vec3f(F.carInv[0].z, F.carInv[1].z, F.carInv[2].z)); let vr = vec3f(.86 * (F.fx2.z - 1.) * 4.5, -8.2, .5 * (F.fx2.z - 1.) * 4.5); let rel = vr - fwd * F.fx2.w; let sp = length(rel); let A = rel / sp;
+  let e1 = normalize(cross(A, select(vec3f(1., 0., 0.), vec3f(0., 0., 1.), abs(A.x) > .8))); let e2 = cross(A, e1); let da = dot(d, A); let dp = d - A * da; let sn = length(dp); if (sn <= .10) { return vec3f(0.); } let phi = atan2(dot(dp, e2), dot(dp, e1)) / (2. * PI) + .5;
+  let ang = 2. / (F.proj.y * F.size.y); let len = max(sp * .0125, .12); var much = 0.; var most = 0.; var at = 0.; var r = 1.;
+  for (var k = 0; k < 4; k++) {
+    let t = r / sn; if (t >= dist || t >= 20.) { break; } if (t > near) { let fk = f32(k); let q = F.cam.xyz + d * t; let wide = max(.0012, .8 * ang * t); let xi = phi * 230.; let col = floor(xi); let h2 = hash3(vec3f(col, fk, 9.)); let fx = (fract(xi) - (.2 + .6 * h2)) * r * (2. * PI / 230.);
+      if (abs(fx) < 4. * wide) { let h1 = hash3(vec3f(col, fk, 3.)); let si = dot(q - vr * F.cam.w, A) / (len * 5.) + h1 * 31.; let h3 = hash3(vec3f(col, floor(si), fk + 20.));
+      if (h3 < .6 * F.shock.z) { let fs = fract(si) * 5.; let along = smoothstep(0., .3, fs) * smoothstep(1., .3, fs) * (.85 + .15 * sin(fs * 17. + h1 * 40.));
+        let a = exp(-fx * fx / (wide * wide)) * along * min(1., .0022 / wide) * (.35 + h3) * smoothstep(20., 6., t) * smoothstep(.10, .42, sn); much += a; if (a > most) { most = a; at = t; } } } }
+    r *= 2.;
+  }
+  if (much <= 0.) { return vec3f(0.); } var lit = irr(vec3f(0., 1., 0.)) * .95 + F.sunColor.rgb * (.06 + .5 * pow(max(dot(d, F.sun.xyz), 0.), 6.)); if (F.more.x > .01) { let q = (F.carInv * vec4f(F.cam.xyz + d * at, 1.)).xyz; lit += vec3f(1., .80, .54) * min((lampAt(q, 0) * F.carInv[0].w + lampAt(q, 1) * F.carInv[1].w) * .05, .45) * F.more.x; } return lit * much * .42;
+}

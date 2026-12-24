@@ -5,7 +5,7 @@
 @group(0) @binding(5) var depthT: texture_depth_2d;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.); }
 /// How much of the blurred picture is laid over the sharp one. Less in the modes that leave out the blur's finest step, which mixes in some of the sharp picture itself. Set when the shader is built, so that Maximum's is the same as ever.
-override SOFT: f32 = .05;
+override SOFT: f32 = .05; override LEAN: bool = false;
 fn agx(c: vec3f) -> vec3f { // AgX: bright light desaturates the way film does, instead of clipping to neon
   let m = mat3x3f(.842479, .0423282, .0423756, .0784336, .878469, .0784336, .0792237, .0791661, .879143); let x = clamp((log2(max(m * c, vec3f(1e-10))) + 12.47393) / 16.5, vec3f(0.), vec3f(1.)); let x2 = x * x; let x4 = x2 * x2;
   var y = 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + .4298 * x2 + .1191 * x - .00232; let l = lum(y); y = pow(max(y, vec3f(0.)), vec3f(1.40)); y = mix(vec3f(lum(y)), y, 1.30); /* the contrast of a printed photograph: shade goes properly dark, light keeps its colour */
@@ -35,7 +35,7 @@ fn onGlass(uv: vec2f, d: vec3f, dist: f32) -> vec4f {
   // No motion blur: every frame is shown as sharp as it was drawn, with a light unsharp mask for what temporal filtering softens.
   c = textureSampleLevel(src, linS, uv, 0.).rgb; let dx = vec2f(1., 0.) / res; let dy = vec2f(0., 1.) / res; let n0 = textureSampleLevel(src, linS, uv + dy, 0.).rgb; let n1 = textureSampleLevel(src, linS, uv - dy, 0.).rgb; let n2 = textureSampleLevel(src, linS, uv + dx, 0.).rgb; let n3 = textureSampleLevel(src, linS, uv - dx, 0.).rgb;
   let lo = min(c, min(min(n0, n1), min(n2, n3))); let hi = max(c, max(max(n0, n1), max(n2, n3))); c = clamp(c + (c - (n0 + n1 + n2 + n3) * .25) * .55, lo * .86, hi * 1.12);
-  if (F.shock.z > .01) { let dz = textureLoad(depthT, vec2i(clamp(uv, vec2f(0.), vec2f(.9999)) * vec2f(textureDimensions(depthT))), 0); let e = worldAt(uv, dz) - F.cam.xyz; let seat = (F.carInv * vec4f(F.cam.xyz, 1.)).z < .15 && length(F.cam.xyz - F.car.xyz) < 1.4; c += rainIn(normalize(e), select(length(e), 1e5, dz == 0.), select(0., 2.2, seat)); c = c * glass.z + irr(vec3f(0., 1., 0.)) * 2.4 * glass.w; }
+  if (F.shock.z > .01) { let dz = textureLoad(depthT, vec2i(clamp(uv, vec2f(0.), vec2f(.9999)) * vec2f(textureDimensions(depthT))), 0); let e = worldAt(uv, dz) - F.cam.xyz; let seat = (F.carInv * vec4f(F.cam.xyz, 1.)).z < .15 && length(F.cam.xyz - F.car.xyz) < 1.4; let far = select(length(e), 1e5, dz == 0.); let near = select(0., 2.2, seat); if (LEAN) { c += rainFew(normalize(e), far, near); } else { c += rainIn(normalize(e), far, near); } c = c * glass.z + irr(vec3f(0., 1., 0.)) * 2.4 * glass.w; }
   c = mix(c, textureSampleLevel(blm, linS, uv, 0.).rgb, SOFT) * F.fx.w * ev[0]; c *= mix(1., smoothstep(1.05, .25, length(r * vec2f(1.05, 1.))), .55);
   c *= vec3f(F.look.z, 1., F.look.w); // the camera's white balance
   // Night: in the dark the eye's rods take over. They see no colour, they are most sensitive to blue-green, and what they see reads as bluish (Thompson et al., "A Spatial Post-Processing Algorithm for Images of Night Scenes", 2002). Bright things, lamps and whatever the headlights reach, keep their colour.
