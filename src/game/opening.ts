@@ -34,7 +34,7 @@ const FAR = [{ at: 17.02, turn: -.92, km: 1.65 }, { at: 49.9, turn: 1.2, km: 1.9
 export const LONG = SHOTS.reduce((a, q) => a + q.long, 0), LAST = LONG - SHOTS[SHOTS.length - 1].long;
 export class Opening extends Film {
   /** Turns the dial, so that it can be heard. */ radio: () => void = () => {}; /** A stroke of lightning: how far round from straight ahead, and how many kilometres off. */ flash: (turn: number, km: number) => void = () => {}; private struck = 0; /** Somebody has taken the wheel. */ theirs = false; private dial = false; /** Seconds since the car was theirs and nobody took it. */ idle = 0;
-  constructor(car: Car, track: Track, land: Ground, body: ArrayLike<number>, head: number[]) { super(car, track, land, body, head); this.black.style.opacity = '1'; document.body.classList.add('filming'); this.black.textContent = 'Best with headphones. Press any key.'; }
+  constructor(car: Car, track: Track, land: Ground, body: ArrayLike<number>, head: number[]) { super(car, track, land, body, head); this.black.style.opacity = '1'; document.body.classList.add('filming'); }
   begin() { if (this.t < 0) { this.t = 0; this.black.textContent = ''; this.bars(true); } }
   /** Straight to the last shot. */
   skip() { if (this.t >= 0 && this.t < LAST) { this.t = LAST; this.say(null); } }

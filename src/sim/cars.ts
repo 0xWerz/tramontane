@@ -3,9 +3,10 @@
  * engineering for a car of that size and use (springs from the ride frequency it should have, dampers from the share of critical damping, inertia scaled from measured cars of its class).
  * Lengths in metres from the middle of the wheelbase, forces in newtons, torques in newton metres, angles in radians.
  */
-import { SPEC } from './spec'; import { beam, FRONT, REAR, STEER, strut, trailing, wishbones, type Geometry } from './suspension'; import { TYRE, type Rubber } from './tyre';
+import { lerp } from '../engine/math'; import { SPEC } from './spec'; import { beam, FRONT, REAR, STEER, strut, trailing, wishbones, type Geometry } from './suspension'; import { TYRE, type Rubber } from './tyre';
 type Pair = [number, number]; export interface Lsd { preload: number; power: number; coast: number }
 export interface Spec {
+  /** Set up for the story: a road car, not a drift car (CALM in car.ts). */ calm?: boolean;
   id: string; name: string; year: string; about: string; /** For the garage: engine, power in PS, weight without driver, which wheels are driven. */ card: { engine: string; power: number; weight: number; drive: string; good: string };
   mass: number; unsprung: Pair | number[]; front: number; rear: number; track: number; /** Centre of mass: ahead of the middle of the wheelbase, and above the road. */ cgz: number; cgh: number; pitch: number; yaw: number; roll: number;
   spring: Pair | number[]; bar: Pair | number[]; bump: Pair | number[]; rebound: Pair | number[]; knee: number; fast: number; travel: Pair | number[]; stop: number; anti: Pair | number[]; drag: number; lift: Pair | number[]; brakes: Pair | number[]; hand: number; discs: Pair | number[];
@@ -78,3 +79,9 @@ export const S15: Spec = { id: 's15', name: 'Nissan Silvia S15 D1', year: '1999'
   geo: [strut({ top: [.515, .702], arm: [.355, .217], len: .347, ball: .190, rim: .103, tie: { inner: [.300, .216], up: .026, ahead: .115 } }, -4 * D, .07 * D, .96), wishbones({ upper: [.34, .455], lu: .32, lower: [.32, .312], ll: .347, ball: .285, tall: .180, rim: .140 }, -1.0 * D, -.12 * D, .80, .07)],
   steering: hands({ caster: 3.5 * D, kingpin: 12.5 * D, lock: 62 * D, ratio: 2.6 * 180 / 62, trail: .036, scrub: .016, ackermann: .008, inertia: 5.6, drag: 62, friction: 7, hands: 3.0, rest: 300 }), top: .073 + .058 + .02, look: { eye: [-.365, 1.005, -.32], bonnet: [0, 1.13, .70], lamp: [.568, .533, 1.90], core: [0, .50, -1.77], panel: [-.365, .745, .32, .08, .0100, .0118, .0112, 0] }, hull: [.96, 2.26], belly: belly(.440, .045, .10, .72, [2.18, .115], [-2.10, .165]) };
 export const CARS: Spec[] = [MISTRAL, S15, Z240, porsche, buggy, mule]; /** Those that have been built so far. */ export const READY = ['mistral', 's15', 'z']; export const specOf = (id: string | null) => CARS.find(c => c.id === id && READY.includes(c.id)) ?? MISTRAL;
+/**
+ * The same car on its way home instead of on its way sideways: an engine nearer to how it left the factory, springs for a bad road, more roll stiffness in front than behind and better rubber behind than in front, so when it
+ * runs out of grip it is the nose that drifts wide, slowly, and never the tail. A looser differential for the same reason. Chosen by tools/calm.ts.
+ */
+export const calmed = (s: Spec): Spec => ({ ...s, calm: true, torque: s.torque.map(([r, t]) => [r, t * lerp(.86, .62, Math.min(1, r / 5000))] as [number, number]), spring: [s.spring[0] * .70, s.spring[1] * .66], bar: [s.bar[0] * 1.15, s.bar[1] * .55], bump: [s.bump[0] * .85, s.bump[1] * .85], rebound: [s.rebound[0] * .82, s.rebound[1] * .82],
+  tyre: { ...s.tyre, relax: s.tyre.relax * .9 }, tyreR: { ...(s.tyreR ?? s.tyre), muX: s.tyre.muX * 1.04, muY: s.tyre.muY * 1.08, ky: s.tyre.ky * 1.10 }, lsd: { preload: 40, power: .18, coast: .16 }, hand: s.hand * .62 });

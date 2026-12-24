@@ -91,7 +91,7 @@ fn beams(p: vec3f, N: vec3f, V: vec3f, dif: vec3f, f0: vec3f, rough: f32, inv: m
   for (var i = 0; i < 2; i++) {
     let v = q - LAMP * vec3f(select(-1., 1., i == 1), 1., 1.); let d2 = dot(v, v); let L = -v / sqrt(d2); let nl = dot(Nc, L); let on = select(inv[0].w, inv[1].w, i == 1); /* 0 once it is smashed or torn off, little on a dying battery, when the filament only glows orange */ if (nl <= 0. || on <= 0.) { continue; } let I = lampAt(q, i) * exp(-bankAt(p) * sqrt(d2)) * on * mix(vec3f(1.25, .72, .30), vec3f(1.), smoothstep(.05, .7, on));
     let H = normalize(Vc + L); let nh = max(dot(Nc, H), 0.); let vh = max(dot(Vc, H), 0.); let n2 = max(nh * nh, 1e-4); /* the slopes of a wet road are spread like those of water, with no long tail (Cox and Munk, 1954): each lamp draws one narrow streak */ let D = exp((n2 - 1.) / (a2 * n2)) / (PI * a2 * n2 * n2); let G = .5 / max(nl * sqrt(nv * nv * (1. - a2) + a2) + nv * sqrt(nl * nl * (1. - a2) + a2), 1e-4); let Fr = f0 + (1. - f0) * pow(1. - vh, 5.);
-    c += (dif / PI * (1. - Fr) + min(D * G, 30.) * glint * Fr) * nl * I * PI;
+    c += (dif / PI * (1. - Fr) + min(D * G, 13.) * glint * Fr) * nl * I * PI;
   }
   return c * HOT * 1.45;
 }

@@ -3,7 +3,7 @@ import type { Car, Drive } from './car'; import { opt } from './settings'; impor
 const B = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, view: 8, menu: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 };
 export type Button = keyof typeof B;
 /** What each button does, as shown on the title screen and in Settings. */
-export const LAYOUT: [string, string][] = [['Right trigger', 'Gas'], ['Left trigger', 'Brake and reverse'], ['Left stick', 'Steer'], ['Right stick', 'Look around'], ['A', 'Handbrake'], ['RB or LB', 'Nitro'], ['Hold Y', 'Rewind'], ['B and X', 'Gear up and down'], ['View', 'Change camera'], ['Press right stick', 'First person'], ['D-pad up', 'Back to the road, repaired'], ['D-pad left', 'Choose a track'], ['Menu', 'Settings']];
+export const LAYOUT: [string, string][] = [['Right trigger', 'Gas'], ['Left trigger', 'Brake and reverse'], ['Left stick', 'Steer'], ['Right stick', 'Look around'], ['A', 'Handbrake'], ['RB or LB', 'Nitro'], ['Hold Y', 'Rewind'], ['B and X', 'Gear up and down'], ['View', 'Change camera'], ['Press right stick', 'First person'], ['Press left stick', 'Change places with your friend'], ['D-pad up', 'Back to the road, repaired'], ['D-pad left', 'Choose a track'], ['Menu', 'Settings']];
 const free = (v: number, dead: number) => Math.abs(v) < dead ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - dead) / (.98 - dead));
 /**
  * An Xbox controller, or any other with the same layout. Whichever was touched last, keys or controller, is in charge, so a resting thumb never hands the car back to the keyboard half way round a bend.

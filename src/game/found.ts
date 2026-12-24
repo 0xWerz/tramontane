@@ -17,9 +17,11 @@ const TITLE = 16.4, NIGHT = SHOTS[0].long + SHOTS[1].long + SHOTS[2].long;
 export class Found extends Film {
   /** 0 at rest, 1 once the wind and the rain have stopped. */ still = 0; /** First light has to be made while the screen is black. */ dawn: () => void = () => {}; /** It is over, and you may drive. */ over: () => void = () => {}; private name = document.createElement('h1'); private lit = false; near = 1e9; private lines: Line[] | null = null; private said = 0;
   private away() { const o = this.there!, c = this.car.p; return Math.hypot(o.p[0] - c[0], o.p[2] - c[2]); }
+  /** A friend's computer says when it begins; ours only follows. */ led = false; /** It has begun here: tell the friend. */ began: () => void = () => {};
+  start() { if (this.t >= 0 || this.done) return; this.t = 0; this.say(null); this.bars(true, true); this.name.textContent = 'Tramontane'; this.el.append(this.name); }
   /** Every frame while you drive: is this the moment? */
   watch(dt: number, cam: View) {
-    if (this.done || !this.there) return; if (this.t >= 0) { this.roll(dt, cam); return; } const d = this.away(); this.near = Math.min(this.near, d); if (d < 21 && this.car.speed < 1.4) { this.t = 0; this.say(null); this.bars(true, true); this.name.textContent = 'Tramontane'; this.el.append(this.name); return; }
+    if (this.done || !this.there) return; if (this.t >= 0) { this.roll(dt, cam); return; } const d = this.away(); this.near = Math.min(this.near, d); if (!this.led && d < 21 && this.car.speed < 1.4) { this.start(); this.began(); return; }
     if (!this.lines && d < 95) { this.lines = AHEAD; this.said = 0; } else if (this.lines === AHEAD && this.near < 30 && d > this.near + 24) { this.lines = BEHIND; this.said = 0; } if (this.lines) { this.said += dt; this.speak(this.lines, this.said); } }
   /** While it is on nobody drives; the handbrake holds the car. */
   hold(yours: Drive): Drive { return this.t >= 0 && !this.done && this.t < NIGHT + 3.5 ? { throttle: 0, brake: 1, steer: 0, hand: true, analog: true } : yours; }

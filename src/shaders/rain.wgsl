@@ -23,7 +23,7 @@ fn rainIn(d: vec3f, dist: f32, near: f32) -> vec3f {
   return c * .42;
 }
 /// How strongly a falling drop sends light on, by the angle it is turned through (1 would be the same in every direction): nearly all of it goes on ahead, bent a little, very little goes sideways, and some comes back, most of it at the angle of the rainbow (geometrical optics of a water sphere; van de Hulst, "Light Scattering by Small Particles", 1957).
-fn dropPhase(c: f32) -> f32 { let a = acos(clamp(c, -1., 1.)); let bow = (a - 2.41) / .09; return .09 + 9. * exp(-a / .34) + .34 * exp(-bow * bow) + .22 * smoothstep(2.4, 3.1, a); }
+fn dropPhase(c: f32) -> f32 { let a = acos(clamp(c, -1., 1.)); let bow = (a - 2.41) / .09; return .09 + 2.6 * exp(-a / .34) + .34 * exp(-bow * bow) + .22 * smoothstep(2.4, 3.1, a); }
 /// The rain in the beams of the headlamps, near or far: that is where rain shows at night. Drops a millimetre or so in radius, lit by the lamps they fall past, on shells round the line of their fall that stand closer together nearby. Their brightness is what a drop that size, spread along its streak and over the width of a pixel, really has.
 fn rainLit(d: vec3f, dist: f32, near: f32) -> vec3f {
   let on = vec2f(F.carInv[0].w, F.carInv[1].w) * F.more.x; if (on.x + on.y < .01) { return vec3f(0.); }
@@ -37,7 +37,7 @@ fn rainLit(d: vec3f, dist: f32, near: f32) -> vec3f {
     let h1 = hash3(vec3f(col, k, 43.)); let si = t * da / (run * 5.) - F.fall.w + h1 * 31.; let fs = fract(si) * 5.; if (fs > 1.) { continue; } let h3 = hash3(vec3f(col, floor(si), k + 70.)); if (h3 > .72 * F.shock.z) { continue; }
     let shape = exp(-off) * smoothstep(0., .3, fs) * smoothstep(1., .3, fs);
     let q = o + u * t; let big = 2.2e-6 * (.5 + 5. * h1 * h1 * h1); var e = 0.; for (var j = 0; j < 2; j++) { if (on[j] > 0.) { let l = q - LAMP * vec3f(select(-1., 1., j == 1), 1., 1.); let d2 = dot(l, l); let ahead = l.z / sqrt(d2); e += on[j] * (lampAt(q, j) + 90. * smoothstep(0., .5, ahead) / d2) * dropPhase(-dot(l, u) / sqrt(d2)); } }
-    c += shape * min(e, 9000.) * big * .25 / (1.77 * wide * run);
+    c += shape * min(e, 9000.) * big * .25 / (1.77 * wide * run) * smoothstep(.5, 3., t); /* a drop right in front of the lens passes too fast to be seen */
   }
-  return min(c, 3.) * HOT;
+  return c / (1. + c * 1.6) * HOT;
 }
