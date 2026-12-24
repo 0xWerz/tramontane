@@ -31,11 +31,11 @@ fn seen(s: vec2i) -> vec3f { return enc(min(max(textureLoad(cur, s, 0).rgb, vec3
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let s = clamp(q + vec2i(x, y), vec2i(0), mx); let d = textureLoad(depth, s, 0); if (d > bd) { bd = d; bp = s; } let c = seen(s); m1 += c; m2 += c * c; Y[(y + 1) * 3 + x + 1] = d; } }
   m1 /= 9.; var vr = max(m2 / 9. - m1 * m1, vec3f(0.));
   let clear = textureLoad(cur, q, 0).a; let spot = (vec2f(q) + .5) * F.size.zw; let uv = spot + vec2f(F.jitter.x, -F.jitter.y) * .5; var v = textureLoad(vel, bp, 0).xy; let w = F.prevViewProj * vec4f(worldAt(spot, bd), 1.); if (bd <= 0.) { v = uv - vec2f(w.x / w.w * .5 + .5, .5 - w.y / w.w * .5); }
-  let z = min(F.jitter.w / max(bd, 1e-7), 60000.); let expect = min(z, w.w); var lost = 1.; let pu = uv - v; let wu = pu - F.up2.yz; var go = 1e3;
-  { let p = wu * F.size.xy - .5; let i = vec2i(floor(p)); let f = p - floor(p); for (var k = 0; k < 4; k++) { let o = vec2i(k & 1, k >> 1); let t = textureLoad(was, clamp(i + o, vec2i(0), mx), 0); if (mix(1. - f.x, f.x, f32(o.x)) * mix(1. - f.y, f.y, f32(o.y)) < .02) { continue; } lost = min(lost, smoothstep(K[1].x, K[1].x * 2., 1. - t.z / max(expect, .01))); go = min(go, length((t.xy - v) * F.up.zw)); } }
+  let z = min(F.jitter.w / max(bd, 1e-7), 60000.); let expect = min(z, w.w); var lost = 1.; let pu = uv - v; let wu = pu - F.up2.yz; var go = 1e3; var part = 0.;
+  { let p = wu * F.size.xy - .5; let i = vec2i(floor(p)); let f = p - floor(p); for (var k = 0; k < 4; k++) { let o = vec2i(k & 1, k >> 1); let t = textureLoad(was, clamp(i + o, vec2i(0), mx), 0); if (mix(1. - f.x, f.x, f32(o.x)) * mix(1. - f.y, f.y, f32(o.y)) < .02) { continue; } lost = min(lost, smoothstep(K[1].x, K[1].x * 2., 1. - t.z / max(expect, .01))); let off = length((t.xy - v) * F.up.zw); go = min(go, off); part = max(part, off); } }
   let fast = length(v * F.up.zw); lost = max(lost, K[2].z * smoothstep(1.5, 6., go - .25 * fast)); if (any(pu < vec2f(0.)) || any(pu > vec2f(1.)) || afresh()) { lost = 1.; }
   // a thin line that was here a moment ago and is not now was most likely missed by this frame's samples: what is seen behind it has not really been uncovered
-  let W1 = textureSampleLevel(wasWide, linS, wu, 0.); let W0 = vec4f(sound(W1.xyz, 0.), clamp(W1.w, 0., 1.)); let kept = W0.w * K[6].z; if (!afresh() && all(pu >= vec2f(0.)) && all(pu <= vec2f(1.))) { lost *= 1. - clamp(kept * 2., 0., 1.); }
+  let W1 = textureSampleLevel(wasWide, linS, wu, 0.); /* where one thing slides across another, as a trunk does past the sky while you drive, what it covered comes free, and holding on to anything there would leave a trail */ let W0 = vec4f(sound(W1.xyz, 0.), clamp(W1.w, 0., 1.)) * (1. - smoothstep(.4, 1.5, part)); let kept = W0.w * K[6].z; if (!afresh() && all(pu >= vec2f(0.)) && all(pu <= vec2f(1.))) { lost *= 1. - clamp(kept * 2., 0., 1.); }
   // has the light here changed? then only this frame's colours are believable; if not, anything seen lately may still be there, such as a wire or a blade of grass that falls between this frame's samples
   let sd = sqrt(vr); let M = sound(textureSampleLevel(wasMid, linS, wu, 0.).xyz, -1.); let S = max(sd, W0.xyz * K[3].w) + K[7].y; let dm = abs(m1 - M) / S; let news = max(smoothstep(K[3].y, K[3].z, max(dm.x, .7 * max(dm.y, dm.z))), lost);
   textureStore(madeMid, g.xy, vec4f(mix(M, m1, max(K[3].x * mix(K[5].z, 1., clamp(fast / K[4].z, 0., 1.)), news)), news)); 
@@ -49,9 +49,11 @@ fn seen(s: vec2i) -> vec3f { return enc(min(max(textureLoad(cur, s, 0).rgb, vec3
 fn history(uv: vec2f) -> vec4f { // a sharp cubic: keeps detail that plain bilinear would blur away
   let S = F.up.zw; let p = uv * S; let c = floor(p - .5) + .5; let f = p - c; let g = 1. - f; let C = K[2].w + K[7].z * 4. * f * g; // half way between two old pixels is where a move blurs most, so that is where it is sharpened most
   let w0 = -C * f * g * g; let w3 = -C * g * f * f; let w1 = 1. + f * f * ((2. - C) * f - (3. - C)); let w2 = 1. - w0 - w1 - w3;
-  let w12 = w1 + w2; let t0 = (c - 1.) / S; let t3 = (c + 2.) / S; let t12 = (c + w2 / w12) / S; var r = vec4f(0.);
-  r += vec4f(textureSampleLevel(hist, linS, vec2f(t12.x, t0.y), 0.).rgb, 1.) * w12.x * w0.y; r += vec4f(textureSampleLevel(hist, linS, vec2f(t0.x, t12.y), 0.).rgb, 1.) * w0.x * w12.y; let m = textureSampleLevel(hist, linS, t12, 0.); r += vec4f(m.rgb, 1.) * w12.x * w12.y;
-  r += vec4f(textureSampleLevel(hist, linS, vec2f(t3.x, t12.y), 0.).rgb, 1.) * w3.x * w12.y; r += vec4f(textureSampleLevel(hist, linS, vec2f(t12.x, t3.y), 0.).rgb, 1.) * w12.x * w3.y; return vec4f(max(r.rgb / r.a, vec3f(0.)), m.a);
+  let w12 = w1 + w2; let t0 = (c - 1.) / S; let t3 = (c + 2.) / S; let t12 = (c + w2 / w12) / S; let m = textureSampleLevel(hist, linS, t12, 0.);
+  let a = textureSampleLevel(hist, linS, vec2f(t12.x, t0.y), 0.).rgb; let b = textureSampleLevel(hist, linS, vec2f(t0.x, t12.y), 0.).rgb; let d = textureSampleLevel(hist, linS, vec2f(t3.x, t12.y), 0.).rgb; let e = textureSampleLevel(hist, linS, vec2f(t12.x, t3.y), 0.).rgb;
+  let k = vec4f(w12.x * w0.y, w0.x * w12.y, w3.x * w12.y, w12.x * w3.y); let n = w12.x * w12.y; let r = (a * k.x + b * k.y + d * k.z + e * k.w + m.rgb * n) / (k.x + k.y + k.z + k.w + n);
+  // at a hard edge a sharp cubic overshoots: a trunk against the sky would get a bright line beside it, and drag a whole ladder of them along. It never goes beyond what it was made from
+  return vec4f(clamp(r, max(min(m.rgb, min(min(a, b), min(d, e))), vec3f(0.)), max(m.rgb, max(max(a, b), max(d, e)))), m.a);
 }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let D = F.up.zw; let q = vec2f(g.xy); if (any(q >= D)) { return; } let uv = (q + .5) / D; let mx = vec2i(F.size.xy) - 1; let J = vec2f(F.jitter.x, -F.jitter.y) * .5 * F.size.xy; let at = uv * F.size.xy - J; let b = vec2i(floor(at - .5));
