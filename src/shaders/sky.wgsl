@@ -56,7 +56,7 @@ fn fbm2(p: vec2f) -> f32 { return vn(p) * .5 + vn(p * 2.03 + 11.) * .25 + vn(p *
   return L2 / (vec4f(1.) - fm);
 }
 @fragment fn lut(@builtin(position) p: vec4f) -> @location(0) vec4f { let d = lutDir(p.xy / vec2f(256., 128.)); var c = rgbOf(air(d, U.sun.xyz, 0), air(d, U.sun.xyz, 1)) * U.sunI.rgb; if (U.moonI.r + U.moonI.b > 0.) { c += rgbOf(air(d, U.moon.xyz, 0), air(d, U.moon.xyz, 1)) * U.moonI.rgb; } return vec4f(c, 1.); }
-@fragment fn relight(@builtin(position) at: vec4f) -> @location(0) vec4f {
+fn relit(at: vec4f) -> vec4f {
   let uv = at.xy * U.misc.zw; let t = uv.y * PI; let f = uv.x * 2. * PI; let d = vec3f(sin(t) * cos(f), cos(t), sin(t) * sin(f)); let P = textureSampleLevel(photo, smp, uv, 0.).rgb; 
   let el = asin(clamp(d.y, -1., 1.)); let Ln = textureSampleLevel(lutNow, smp, lutUv(d), 0.).rgb; let Lr = max(textureSampleLevel(lutRef, smp, lutUv(d), 0.).rgb, vec3f(1e-5));
   var c = Ln; // the air itself is the model's alone; of the photograph only the land remains, and the clouds are laid over it afterwards (clouds.wgsl)
@@ -73,6 +73,11 @@ fn fbm2(p: vec2f) -> f32 { return vn(p) * .5 + vn(p * 2.03 + 11.) * .25 + vn(p *
   }
   return vec4f(c, open); // the fourth number says how much open sky this is, so stars know where they may show
 }
+@fragment fn relight(@builtin(position) at: vec4f) -> @location(0) vec4f { return relit(at); }
+// The same, a strip at a time: when the clock moves the sun a hair's breadth, the sky is relit over many frames instead of holding one up.
+@group(0) @binding(8) var made: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(9) var<uniform> row: vec4u;
+@compute @workgroup_size(8, 8) fn strip(@builtin(global_invocation_id) g: vec3u) { let q = g.xy + vec2u(0u, row.x); textureStore(made, q, relit(vec4f(vec2f(q) + .5, 0., 1.))); }
 @group(0) @binding(6) var cloudMap: texture_2d_array<f32>;
 @group(0) @binding(7) var<uniform> pick: vec4f; // which of the three pictures of the clouds, size of this one, looks per point along each side
 /// Air, hills and clouds put together: what windows mirror, what rough surfaces are lit by, and what the light is measured from.

@@ -20,7 +20,7 @@ fn open(o: vec2f, at: vec2f) -> f32 { let s = at * vec2f(1., L.full.y / L.full.x
 @group(0) @binding(4) var linS: sampler;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.); }
 @fragment fn fsCoc(@builtin(position) fp: vec4f) -> @location(0) vec4f {
-  let q = vec2i(fp.xy); let mx = vec2i(L.full.xy) - 1; var lo = 1e9; var hi = -1e9; var c0 = 0.; var near = -1.; var at = q;
+  let ds = vec2f(textureDimensions(depthT)); let q = vec2i((fp.xy * L.full.zw - vec2f(L.hole[3].w, L.hole[4].w)) * ds); /* a picture that was drawn small knows only the distance of the spots it looked at */ let mx = vec2i(ds) - 1; var lo = 1e9; var hi = -1e9; var c0 = 0.; var near = -1.; var at = q;
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let s = clamp(q + vec2i(x, y), vec2i(0), mx); let d = textureLoad(depthT, s, 0); let c = grow(L.k.w / max(d, 1e-7)); lo = min(lo, c); hi = max(hi, c); if (x == 0 && y == 0) { c0 = c; } if (d > near) { near = d; at = s; } } }
   let uv = fp.xy * L.full.zw - textureLoad(velT, at, 0).xy; if (L.n.z > .5 || any(uv < vec2f(0.)) || any(uv > vec2f(1.))) { return vec4f(c0, 0., 0., 1.); }
   return vec4f(mix(clamp(textureSampleLevel(wasT, linS, uv, 0.).x, lo, hi), c0, .1), 0., 0., 1.);

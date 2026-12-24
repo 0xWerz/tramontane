@@ -1,6 +1,6 @@
 struct Frame {
   viewProj: mat4x4f, viewProjNJ: mat4x4f, prevViewProj: mat4x4f, invViewProj: mat4x4f, view: mat4x4f, cascade: array<mat4x4f, 3>,
-  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f, look: vec4f, cl0: vec4f, cl1: vec4f, cl2: vec4f, cl3: vec4f, warm: vec4f, storm: vec4f, bolt: vec4f, lamps: array<vec4f, 16>, film: vec4f, tail: vec4f, panel: vec4f, panelC: vec4f, fall: vec4f,box: vec4f, box2: vec4f, beam: vec4f, beam2: vec4f, moon: vec4f, sunAt: vec4f, 
+  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f, look: vec4f, cl0: vec4f, cl1: vec4f, cl2: vec4f, cl3: vec4f, warm: vec4f, storm: vec4f, bolt: vec4f, lamps: array<vec4f, 16>, film: vec4f, tail: vec4f, panel: vec4f, panelC: vec4f, fall: vec4f, box: vec4f, box2: vec4f, beam: vec4f, beam2: vec4f, moon: vec4f, sunAt: vec4f, up: vec4f, up2: vec4f,
 };
 // panel: the middle of the instruments in the car's own space, and half their width; panelC: the light they send out, straight at the driver (brightness times lit area, m2)
 // tail: how strongly the right and the left tail lamp shine over the road (set against the headlamps by eye, not in candela; the brakes make them eight times as strong), and those of the other car, both alike; all 0 by day
@@ -14,6 +14,7 @@ struct Frame {
 // box, box2: the only part of each car's own shadow map that can have anything in it, as seen from a point that may look as far as the sun's soft edge reaches: left, top, right, bottom
 // beam: the lens of the lighthouse, and how brightly it burns; beam2: which way it looks (x, z). It sends one beam forwards and one back
 // moon: where it stands and how bright its disc is, sunAt: where the sun really is, also at night
+// up: when the picture is drawn small and rebuilt: size of a finished pixel in drawn ones (1 if not), how much sharper to read textures, size of the finished picture | up2: how much the finished picture is sharpened, .w the least width of a power line in drawn pixels, .yz where in its pixels the last frame was sampled (uv)
 // shock: revs, how wet the ground is, how hard it rains, how bright the stars are | fx2: brake lights, dt, wind, speed | car: position, how far night has fallen
 @group(0) @binding(0) var<uniform> F: Frame;
 const PI = 3.14159265;
@@ -46,7 +47,10 @@ fn noise3(p: vec3f) -> f32 {
 }
 fn fbm(p: vec3f) -> f32 { return noise3(p) * .53 + noise3(p * 2.03 + 7.) * .27 + noise3(p * 4.1 + 3.) * .2; }
 /// Interleaved gradient noise, shifted each frame so temporal AA averages it away.
-fn ign(px: vec2f, k: f32) -> f32 { let q = px + 5.588238 * ((F.jitter.z + k * 17.) % 64.); return fract(52.9829189 * fract(dot(q, vec2f(.06711056, .00583715)))); }
+fn ign(px: vec2f, k: f32) -> f32 {
+  // drawn small, a finished pixel gets its samples only every second, sixth or twelfth frame, and that shift comes round to the same few values at those steps: a hatch would stay in the leaves. Steps of the golden ratio never do, and a grain without a pattern leaves none behind
+  if (F.up.x < 1.) { return fract(hash3(vec3f(floor(px), k)) + .6180340 * (F.jitter.z % 1024.)); }
+  let q = px + 5.588238 * ((F.jitter.z + k * 17.) % 64.); return fract(52.9829189 * fract(dot(q, vec2f(.06711056, .00583715)))); }
 fn octEnc(n: vec3f) -> vec2f { let p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z)); let s = select(vec2f(-1.), vec2f(1.), p >= vec2f(0.)); return select((1. - abs(p.yx)) * s, p, n.z >= 0.); }
 fn octDec(e: vec2f) -> vec3f { var v = vec3f(e, 1. - abs(e.x) - abs(e.y)); let t = max(-v.z, 0.); v.x += select(t, -t, v.x >= 0.); v.y += select(t, -t, v.y >= 0.); return normalize(v); }
 fn worldAt(uv: vec2f, d: f32) -> vec3f { let h = F.invViewProj * vec4f(uv.x * 2. - 1., 1. - uv.y * 2., max(d, 1e-7), 1.); return h.xyz / h.w; }
@@ -67,7 +71,8 @@ fn turned(c: vec3f, seed: f32, keep: f32, spot: f32) -> vec3f { let t = F.more.z
   let l = clamp(lum(c) / .040, .25, 2.2) * .75 + .25; let k = fract(seed * 23.7); let own = select(select(vec3f(.135, .052, .020), vec3f(.215, .092, .018), k < .72), vec3f(.245, .150, .022), k < .45); let when = smoothstep(.12, .55, t * 1.25 - fract(seed * 7.3) * .55 + (spot - .5) * .35);
   let o = mix(c, mix(own, vec3f(.10, .052, .024), step(.90, spot)) * l, when); return mix(o, vec3f(.088, .056, .033) * l, b); }
 /// Wind as a travelling wave plus gusts; every plant and blade leans with the same field.
-fn wind(p: vec3f) -> vec2f { let t = F.cam.w; let g = noise3(vec3f(p.xz * .022 - vec2f(t * .55, t * .3), t * .05)); let r = noise3(vec3f(p.xz * .35 - vec2f(t * 2.1, t * 1.2), t * .4)) - .5; return vec2f(.86, .5) * (g * g * 1.5 + r * .55) * F.fx2.z; }
+fn wind(p: vec3f) -> vec2f { return windAt(p, F.cam.w); }
+fn windAt(p: vec3f, t: f32) -> vec2f { let g = noise3(vec3f(p.xz * .022 - vec2f(t * .55, t * .3), t * .05)); let r = noise3(vec3f(p.xz * .35 - vec2f(t * 2.1, t * 1.2), t * .4)) - .5; return vec2f(.86, .5) * (g * g * 1.5 + r * .55) * F.fx2.z; }
 /// The air a moving car throws about: pushed out to both sides at its nose, dragged along behind it, and torn into eddies as the two meet. In the same units as `wind`. carInv[2].w: how sharply it is turning, one over the radius.
 fn wake(p: vec3f) -> vec2f {
   let v = F.fx2.w; if (v < 4.) { return vec2f(0.); } let q = (F.carInv * vec4f(p, 1.)).xyz; if (abs(q.x) > 9. || q.z > 7. || q.z < -36.) { return vec2f(0.); }
