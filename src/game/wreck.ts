@@ -18,7 +18,7 @@ export function restore(parts: Parts, w: Saved) {
   parts.load0({ v: 0, lat: unpack(w.lat), cages: unpack(w.cages), motor: new Float32Array(w.motor), s: w.s.map(q => ({ ...q, fit: q.fit ? new Float32Array(q.fit) : null })) } as unknown as Bent); parts.list.forEach((q, i) => { const l = w.s[i].lie; if (l) { q.p = l.slice(0, 3); q.q = l.slice(3, 7); q.still = true; } });
 }
 export class Wreck {
-  /** What is standing there now, if anything. */ here: Saved | null = null; /** Goes up when it changes. */ version = 0;
+  /** What is standing there now, if anything. */ here: Saved | null = null; /** Goes up when it changes. */ version = 0; /** Belongs to the story: your own crashes do not replace it, and it does not go away. */ fixed = false;
   private next: Saved | null = null; private made = 0; private kept = false; private was: number[] | null = null; private jolt = 0; private struck = -1; private still = 0; private clock = 0; private gone = 0; private at = 0; private met = false; private close = false; private solid: Solid | null = null; private mine: { m: Mark; t: number }[] = []; private drawn = new Set<Saved>();
   constructor(private id: string, readonly parts: Parts, private car: Car, private own: Parts, private track: Track, private play: Play, private solids: Solids, private paint: () => string, private wear: () => number[], private skid: (...m: Mark) => void) {
     try { const w = JSON.parse(localStorage.getItem(this.key) ?? 'null') as Saved | null; if (w?.v === 1 && w.n === own.list.length) { this.next = w; this.kept = true; this.gone = 1e9; } } catch { /* an old or damaged note: as if it never happened */ }
@@ -26,6 +26,8 @@ export class Wreck {
   }
   private get key() { return 'tr.wreck.' + this.id; }
   private write() { if (!this.next || this.kept) return; this.kept = true; try { localStorage.setItem(this.key, JSON.stringify(this.next)); } catch { /* no room: it lasts until the page is closed */ } }
+  /** Puts a wreck there that was kept before. False when it is of a car made of other parts. */
+  plant(w: Saved) { if (w.v !== 1 || w.n !== this.own.list.length) return false; this.clear(); this.here = w; this.fixed = true; this.met = false; this.gone = 0; this.version++; restore(this.parts, w); this.put(w); return true; }
   /** A piece of tyre mark was laid. */
   mark(...m: Mark) { this.mine.push({ m, t: this.clock }); if (this.mine.length > 600) this.mine.splice(0, 200); }
   /** The driver took time back. */
@@ -41,9 +43,9 @@ export class Wreck {
     // a crash is a change of speed no brake can make: more than 7 m/s inside about an eighth of a second
     if (this.was) this.jolt = this.jolt * Math.exp(-dt / .12) + Math.hypot(c.v[0] - this.was[0], c.v[2] - this.was[1]); this.was = [c.v[0], c.v[2]]; if (this.jolt > 7 && this.own.bent) { this.struck = this.clock; this.still = 0; }
     if (this.struck >= 0) { this.still = c.speed < .5 ? this.still + dt : 0; if (this.still > 1.2) this.take(); else if (this.clock - this.struck > 30) this.struck = -1; } if (this.next && !this.kept && this.clock - this.made > 14) this.write();
-    if (this.next && round && this.away(this.next) > HIDDEN) { this.clear(); this.here = this.next; this.next = null; this.met = false; this.gone = 0; this.version++; if (!this.drawn.has(this.here)) { this.drawn.add(this.here); for (const m of this.here.marks) this.skid(...m); } restore(this.parts, this.here); this.put(this.here); }
-    const w = this.here; if (!w) return; const d = this.away(w); if (d < 45 && !this.met) { this.met = true; this.gone = 0; } if (!this.close && d < 240) { this.close = true; this.play.ruin(w.ruins); } else if (d > 320) this.close = false; /* its stones are swept up when you are far away, and lie there again when you come back */
-    if (this.met && round && d > HIDDEN && !this.next) { this.clear(); try { localStorage.removeItem(this.key); } catch { /* nothing was kept */ } }
+    if (this.next && !this.fixed && round && this.away(this.next) > HIDDEN) { this.clear(); this.here = this.next; this.next = null; this.met = false; this.gone = 0; this.version++; if (!this.drawn.has(this.here)) { this.drawn.add(this.here); for (const m of this.here.marks) this.skid(...m); } restore(this.parts, this.here); this.put(this.here); }
+    const w = this.here; if (!w) return; const d = this.away(w); if (d < 45 && !this.met) { this.met = true; this.gone = 0; } if (!this.close && d < 240) { this.close = true; this.play.ruin(w.ruins); if (this.fixed && !this.drawn.has(w)) { this.drawn.add(w); for (const q of w.marks) this.skid(...q); } } else if (d > 320) this.close = false; /* its stones are swept up when you are far away, and lie there again when you come back */
+    if (this.met && !this.fixed && round && d > HIDDEN && !this.next) { this.clear(); try { localStorage.removeItem(this.key); } catch { /* nothing was kept */ } }
   }
   private put(w: Saved) { const f = [w.R[6], w.R[8]], z = this.car.zcg; this.solid = { kind: 'house', x: w.p[0] - f[0] * z, z: w.p[2] - f[1] * z, r: 0, id: -1, yaw: Math.atan2(f[0], f[1]), hw: .86, hd: 2.12 }; this.solids.add(this.solid); }
   private clear() { if (!this.here) return; this.play.release(this.here.ruins); if (this.solid) this.solid.gone = 1; this.solid = null; this.here = null; this.close = false; this.version++; }

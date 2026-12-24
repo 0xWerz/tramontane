@@ -1,10 +1,10 @@
 """What every car in the game is put together with: collects shapes, sorts them into the real parts of a car, folds the edges of cut panels, bakes how much sky each point sees, and writes the file the game loads.
 Game axes: x to the car's left, y up from the road, z forwards from the middle of the wheelbase, in metres."""
-import bpy, os, math, json, time, mmap
+import bpy, os, math, json, time, mmap, gc
 import numpy as np
 from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
-MATS = 'paint glass black trim tyre spoke lip disc caliper chrome head lamp signal dial leather belt seat metal mat under console radio plate needle tick pipe soot cage bulb cast alloy zinc rubber hose block brass clear bottle red yellow mesh spring iron tan amber gold blue cloth wood white galv olive carbon lower gloss lens smoke cover led ledred redlens rim rimdark lipmetal nut cap2 tread side interior plastic plastic2 helm trimtex webbing satin well grid2 bowl dash weave paintw accent flock cagep anod alloyb redcover screen label decal burnt mirrorg seatc harness banner ledgreen tread_plate label2 shift block2 groove drycarb'.split(); ID = {k: i for i, k in enumerate(MATS)}; SHEER = ('lens', 'glass', 'cover', 'smoke', 'redcover') # seen through, and laid over the rest in this order
+MATS = 'paint glass black trim tyre spoke lip disc caliper chrome head lamp signal dial leather belt seat metal mat under console radio plate needle tick pipe soot cage bulb cast alloy zinc rubber hose block brass clear bottle red yellow mesh spring iron tan amber gold blue cloth wood white galv olive carbon lower gloss lens smoke cover led ledred redlens rim rimdark lipmetal nut cap2 tread side interior plastic plastic2 helm trimtex webbing satin well grid2 bowl dash weave paintw accent flock cagep anod alloyb redcover screen label decal burnt mirrorg seatc harness banner ledgreen tread_plate label2 shift block2 groove drycarb vinyl hide basket quilt pile roofcloth timber print scale satinp crackle moulded enamel padded thread lace linen trimpad rubbermat rubberp paper amberlens lampwhite strap spacer stitch sealer alu suede plaid'.split(); ID = {k: i for i, k in enumerate(MATS)}; ROOM = 'vinyl hide basket quilt pile roofcloth timber print scale satinp crackle moulded enamel padded thread lace linen trimpad rubbermat rubberp paper amberlens lampwhite chrome dial strap gloss mirrorg spacer stitch sealer alu suede galv seatc harness weave flock cagep plaid interior plastic plastic2 trimtex webbing'.split(); SHEER = ('lens', 'glass', 'cover', 'smoke', 'redcover') # seen through, and laid over the rest in this order
 # Places 0 to 13 are the same in every car: body, wheels, steering wheel, calipers, the body without its sway, two needles, and the engine, which rocks on its mounts. The parts that can come off follow.
 FIXED = ['body', 'wheel0', 'wheel1', 'wheel2', 'wheel3', 'steer', 'caliper0', 'caliper1', 'caliper2', 'caliper3', 'frame', 'needle0', 'needle1', 'engine']; MOST = 64
 class Car:
@@ -25,19 +25,19 @@ class Car:
         d = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); me = d.to_mesh(); W = np.array(o.matrix_world); p, n, u, k = arrays(me, W); 
         for i in np.unique(k): c = np.repeat(k == i, 3); s.put(p[c] * scale, n[c], u[c], m or o.data.materials[i].name.split('.')[0], bone)
         d.to_mesh_clear()
-    def write(s, root, head, eyes=(), RAY=48, workers=5):
-        """eyes: where cameras sit inside the car."""
-        P, N, U, M, B = map(np.concatenate, (s.P, s.N, s.U, s.M, s.B)); print(f'{s.id}: {s.pieces} pieces, {len(P) // 3} triangles, {len(s.names)} bones, size {P.min(0).round(2)} to {P.max(0).round(2)}', flush=True); n = len(P) // 3
-        key = np.concatenate([np.round(P * 5000), np.round(N * 80), np.round(U * 2048), M[:, None], B[:, None]], 1).astype(np.int32); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.reshape(-1); tm_ = M.reshape(-1, 3)[:, 0]; solid = ~np.isin(tm_, [ID[k] for k in SHEER]); lay = np.zeros(len(tm_), np.uint8)
+    def write(s, root, head, eyes=(), RAY=48, workers=4, room=None):
+        """eyes: where cameras sit inside the car. room: (lowest corner, highest corner) of a cabin seen from close by, which gets three times the rays and is then smoothed, because in the dark every step of light shows."""
+        P, N, U, M, B = map(np.concatenate, (s.P, s.N, s.U, s.M, s.B)); s.P, s.N, s.U, s.M, s.B = [], [], [], [], []; bpy.ops.wm.read_factory_settings(use_empty=True); print(f'{s.id}: {s.pieces} pieces, {len(P) // 3} triangles, {len(s.names)} bones, size {P.min(0).round(2)} to {P.max(0).round(2)}', flush=True); n = len(P) // 3
+        key = np.concatenate([np.round(P * 5000), np.round(N * 80), np.round(U * 2048), M[:, None], B[:, None]], 1).astype(np.int32); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.reshape(-1); del key; dots = P[first].tolist(); web = inv.reshape(-1, 3); tree = lambda ids: BVHTree.FromPolygons(dots, web[ids].tolist()); tm_ = M.reshape(-1, 3)[:, 0]; solid = ~np.isin(tm_, [ID[k] for k in SHEER]); lay = np.zeros(len(tm_), np.uint8)
         for j, k in enumerate(SHEER): lay[tm_ == ID[k]] = j
         tb = B.reshape(-1, 3)[:, 0]
-        ids = np.where(solid)[0]; whole = BVHTree.FromPolygons(P.tolist(), (ids[:, None] * 3 + np.arange(3)).tolist()); parted = np.zeros(MOST, bool); parted[[s.names.index(p['name']) for p in s.parts if p['name'] in s.names]] = True; owner = tb[ids]; g = (1 + 5 ** .5) / 2
-        own = {b: BVHTree.FromPolygons(P.tolist(), (np.where(solid & (tb == b))[0][:, None] * 3 + np.arange(3)).tolist()) for b in np.unique(tb) if b in (1, 2, 3, 4) or parted[b]}; H = [(math.sqrt(1 - (z := math.sqrt((i + .5) / RAY)) ** 2) * math.cos(2 * math.pi * i / g), math.sqrt(1 - z * z) * math.sin(2 * math.pi * i / g), z) for i in range(RAY)]
+        ids = np.where(solid)[0]; whole = tree(ids); parted = np.zeros(MOST, bool); parted[[s.names.index(p['name']) for p in s.parts if p['name'] in s.names]] = True; owner = tb[ids]; g = (1 + 5 ** .5) / 2
+        own = {b: tree(np.where(solid & (tb == b))[0]) for b in np.unique(tb) if b in (1, 2, 3, 4) or parted[b]}; fan = lambda RAY: [(math.sqrt(1 - (z := math.sqrt((i + .5) / RAY)) ** 2) * math.cos(2 * math.pi * i / g), math.sqrt(1 - z * z) * math.sin(2 * math.pi * i / g), z) for i in range(RAY)]; H = fan(RAY); H3 = fan(RAY * 3); Pf = P[first]; close = np.zeros(len(first), bool) if room is None else ((Pf > room[0]) & (Pf < room[1])).all(1) & np.isin(M[first], [ID[k] for k in ROOM])
         u = len(first); shut = np.frombuffer(mmap.mmap(-1, u * 4), np.float32); free = np.frombuffer(mmap.mmap(-1, u * 4), np.float32); lid = np.frombuffer(mmap.mmap(-1, u), np.uint8); seen = np.frombuffer(mmap.mmap(-1, n), np.uint8); lit = np.frombuffer(mmap.mmap(-1, u), np.uint8); corner = inv.reshape(-1, 3); near = lambda d: 1. if d > 6 else min(.22, d * .16) if d > .015 else 0.
         def bake(todo):
             for k in todo:
-                i = int(first[k]); b = int(B[i]); spin = 1 <= b <= 4; n_ = V(N[i].tolist()); t = V((0, 1, 0) if abs(n_.y) < .9 else (1, 0, 0)).cross(n_).normalized(); f = n_.cross(t); o = V(P[i].tolist()) + n_ * .002; c = 0.; more = {}; alone = 0.
-                for hx, hy, hz in H:
+                i = int(first[k]); b = int(B[i]); spin = 1 <= b <= 4; n_ = V(N[i].tolist()); t = V((0, 1, 0) if abs(n_.y) < .9 else (1, 0, 0)).cross(n_).normalized(); f = n_.cross(t); o = V(P[i].tolist()) + n_ * .002; c = 0.; more = {}; alone = 0.; rays = H3 if close[k] else H; many = len(rays)
+                for hx, hy, hz in rays:
                     d = t * hx + f * hy + n_ * hz
                     if spin: r = own[b].ray_cast(o, d, 6.); c += 1. if r[0] is None else near(r[3]); continue # a wheel turns, so it may only be shaded by itself, or its shadows would turn with it
                     r = whole.ray_cast(o, d, 6.)
@@ -51,9 +51,9 @@ class Car:
                             if q[0] is None: more[w] = more.get(w, 0) + 1. - near(r[3]); break
                             if int(owner[q[2]]) != w: more[w] = more.get(w, 0) + max(0., near((q[0] - o).length) - near(r[3])); break
                             at, left = q[0], left - q[3]
-                lit[k] = c >= 1.; shut[k] = c / RAY * (.72 if spin else 1.)
-                if parted[b]: free[k] = max(alone / RAY, shut[k]); lid[k] = b
-                elif more: w = max(more, key=more.get); free[k] = min(1., (c + more[w]) / RAY); lid[k] = w
+                lit[k] = c >= 1.; shut[k] = c / many * (.72 if spin else 1.)
+                if parted[b]: free[k] = max(alone / many, shut[k]); lid[k] = b
+                elif more: w = max(more, key=more.get); free[k] = min(1., (c + more[w]) / many); lid[k] = w
                 else: free[k] = shut[k]; lid[k] = 0
         def share(job, count):
             kids = []
@@ -65,9 +65,17 @@ class Car:
                     os._exit(0)
                 kids.append(pid)
             assert all(os.waitpid(p, 0)[1] == 0 for p in kids), 'the light could not be baked'
-        share(bake, u)
+        old = dict(np.load(os.environ['KEEP'])) if os.path.exists(os.environ.get('KEEP', '')) else None; label = (np.concatenate([np.round(P[first] * 2000), np.round(N[first] * 40), M[first][:, None], B[first][:, None]], 1).astype(np.int64).astype(np.uint64) * np.random.default_rng(5).integers(1, 2 ** 63, 8, dtype=np.uint64)).sum(1, dtype=np.uint64); todo_ = np.arange(u)
+        if old: # KEEP=<file of an earlier bake>
+            o = np.argsort(old['label']); at = np.searchsorted(old['label'], label, sorter=o); at = o[np.minimum(at, len(o) - 1)]; same = (old['label'][at] == label) & ~close; shut[same], free[same], lid[same], lit[same] = old['shut'][at[same]], old['free'][at[same]], old['lid'][at[same]], old['lit'][at[same]]; todo_ = np.where(~same)[0]; print(f'{same.sum()} of {u} points keep their light', flush=True)
+        share(lambda r: bake(todo_[r.start::r.step]), len(todo_))
+        
+        if close.any(): # even out what is left of the grain: every point takes on some of its neighbours' light, as long as they face much the same way
+            tri_ = inv.reshape(-1, 3); e = np.concatenate([tri_[:, [0, 1]], tri_[:, [1, 2]], tri_[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); e = e[close[e[:, 0]] & close[e[:, 1]]]; Nf = N[first]; e = e[(np.einsum('ij,ij->i', Nf[e[:, 0]], Nf[e[:, 1]]) > .75) & (B[first][e[:, 0]] == B[first][e[:, 1]])]
+            for a in (shut, free):
+                for _ in range(3): total = np.bincount(e[:, 0], a[e[:, 1]], u); count = np.bincount(e[:, 0], minlength=u); w = close & (count > 0); a[w] = .4 * a[w] + .6 * total[w] / count[w]
         # Which triangles can be seen at all while nothing is broken? The rest are left out of the picture until something opens, so a full engine bay costs nothing on a whole car. Whatever moves blocks no view, glass blocks none, and a way out that passes under the car only counts from under the car (the game draws everything then).
-        moves = np.array([any(k.startswith(q) for q in ('wheel', 'caliper', 'steer', 'needle', 'engine', 'arm', 'strut', 'spring', 'axle', 'shaft')) for k in s.names] + [False] * MOST)[:MOST]; still = np.where(solid & ~moves[tb])[0]; wall = BVHTree.FromPolygons(P.tolist(), (still[:, None] * 3 + np.arange(3)).tolist()); Q = 110; ball = [(math.sqrt(max(0, 1 - y * y)) * math.cos(2 * math.pi * i / g), y, math.sqrt(max(0, 1 - y * y)) * math.sin(2 * math.pi * i / g)) for i in range(Q) for y in (1 - 2 * (i + .5) / Q,)]; look = [V((e[0] + a, e[1] + b, e[2] + c)) for e in eyes for a, b, c in ((0, 0, 0), (.06, .02, 0), (-.06, .02, 0), (0, .05, .05), (0, -.05, .05), (0, 0, -.06))]; ex, ez = 1.0, float(np.abs(P[:, 2]).max()) + .02
+        moves = np.array([any(k.startswith(q) for q in ('wheel', 'caliper', 'steer', 'needle', 'engine', 'arm', 'strut', 'spring', 'axle', 'shaft')) for k in s.names] + [False] * MOST)[:MOST]; still = np.where(solid & ~moves[tb])[0]; wall = tree(still); del dots; gc.collect(); gc.freeze(); Q = 110; ball = [(math.sqrt(max(0, 1 - y * y)) * math.cos(2 * math.pi * i / g), y, math.sqrt(max(0, 1 - y * y)) * math.sin(2 * math.pi * i / g)) for i in range(Q) for y in (1 - 2 * (i + .5) / Q,)]; look = [V((e[0] + a, e[1] + b, e[2] + c)) for e in eyes for a, b, c in ((0, 0, 0), (.06, .02, 0), (-.06, .02, 0), (0, .05, .05), (0, -.05, .05), (0, 0, -.06))]; ex, ez = 1.0, float(np.abs(P[:, 2]).max()) + .02
         def view(todo):
             for k in todo:
                 if not solid[k] or moves[tb[k]] and names_out[tb[k]] or lit[corner[k]].any() and not low[k]: seen[k] = 1; continue
@@ -86,7 +94,10 @@ class Car:
                             if o.y + y * t < .12: continue
                         if wall.ray_cast(o, d, 6.)[0] is None: seen[k] = 1; break
                     if seen[k]: break
-        names_out = np.array([k.startswith(('wheel', 'caliper', 'steer', 'needle')) for k in s.names] + [False] * MOST)[:MOST]; low = P.reshape(-1, 3, 3)[:, :, 1].min(1) < .75; share(view, n)
+        names_out = np.array([k.startswith(('wheel', 'caliper', 'steer', 'needle')) for k in s.names] + [False] * MOST)[:MOST]; low = P.reshape(-1, 3, 3)[:, :, 1].min(1) < .75; seal = label[web[:, 0]] + label[web[:, 1]] * np.uint64(3) + label[web[:, 2]] * np.uint64(7); left = np.arange(n)
+        if old: o = np.argsort(old['seal']); q = old['seal'][o]; at = o[np.minimum(np.searchsorted(q, seal), len(o) - 1)]; same = (old['seal'][at] == seal) & ~close[web].any(1); seen[same] = old['seen'][at[same]]; left = np.where(~same)[0]
+        share(lambda r: view(left[r.start::r.step]), len(left))
+        if os.environ.get('SAVE'): np.savez(os.environ['SAVE'], label=label, shut=shut, free=free, lid=lid, lit=lit, seal=seal, seen=seen)
         _, spot = np.unique(np.round(P * 1000).astype(np.int32), axis=0, return_inverse=True); spot = spot.reshape(-1, 3); hot = np.zeros(spot.max() + 1, bool); hot[spot[(seen > 0) & solid]] = True; show = solid & ((seen > 0) | hot[spot].any(1)) # and everything that touches one of them, to be safe
         gw, gh, gx, gz = 48, 96, 1.6, 3.2; under = np.zeros((gh, gw), np.uint8)
         for j in range(gh):

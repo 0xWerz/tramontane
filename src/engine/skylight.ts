@@ -21,11 +21,12 @@ export class Skylight {
   }
   /** Relights the sky for this moment. Costs one pass over the sky picture; what is mirrored and measured follows a few frames later. */
   set(k: Sky, time = 0) {
-    const { g, data: f } = this, d = g.device; f.set([...k.sun, 0, ...k.sunPower, 0, ...k.moon, 0, ...(k.moon[1] > -.12 ? k.moonPower : [0, 0, 0]), k.moonLit, ...REF_SUN, 0, ...k.direct, k.cover, ...k.deck, k.stars, ...k.sunDisc, k.moon[1] > -.02 ? k.moonDisc : 0, time, 0, 1 / this.sky.width, 1 / this.sky.height, ...REF_DIRECT, 0]); g.queue.writeBuffer(this.u[0], 0, f); f[33] = 1; f[34] = 1 / 64; f[35] = 1 / 32; g.queue.writeBuffer(this.u[1], 0, f);
+    const { g, data: f } = this, d = g.device; f.set([...k.sun, 0, ...k.sunPower, 0, ...k.moon, 0, ...(k.moon[1] > -.12 ? k.moonPower : [0, 0, 0]), k.moonLit, ...REF_SUN, 0, ...k.direct, k.cover, ...k.deck, k.stars, ...k.sunDisc, k.moon[1] > -.02 ? k.moonDisc : 0, time, 0, 1 / this.sky.width, 1 / this.sky.height, ...REF_DIRECT, this.open ? 1 : 0]); g.queue.writeBuffer(this.u[0], 0, f); f[33] = 1; f[34] = 1 / 64; f[35] = 1 / 32; g.queue.writeBuffer(this.u[1], 0, f);
     const e = d.createCommandEncoder(), pass = (view: GPUTextureView, p: GPURenderPipeline, b: GPUBindGroup) => { const r = e.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store' }] }); r.setPipeline(p); r.setBindGroup(0, b); r.draw(3); r.end(); };
     pass(this.lut[0].createView(), this.P.lut, this.groups.lut[0]); pass(this.sky.createView(), this.P.big, this.groups.big); pass(this.bare.createView(), this.P.big, this.groups.small); g.queue.submit([e.finish()]); this.jump = this.jump || !this.last || Math.abs(k.sunEl - this.last.sunEl) > .02 || Math.abs(k.cover - this.last.cover) > .2; this.last = k; this.clouds.set(k); this.wrap();
   }
   /** Only the clouds have moved on: the air and the hills behind them are as they were. */ drift(k: Sky) { this.clouds.set(k); }
+  /** Open sea all round, instead of the photograph's hills. */ open = false;
   private last: Sky | null = null;
   /** Once a frame: a strip of the next picture of the clouds, one of the jobs a finished one leaves behind, and the measured light eased towards what it has become, so a cloud crossing the sun dims the valley and does not switch it. */
   step(cam: ArrayLike<number>, dt: number) { if (this.clouds.step(cam, dt)) this.wrap(); if (this.jump) { this.jobs.splice(0).forEach(j => j()); } else this.jobs.shift()?.(); const k = 1 - Math.exp(-dt / 1.3); for (let i = 0; i < 36; i++) this.sh[i] += (this.goal[i] - this.sh[i]) * k; }

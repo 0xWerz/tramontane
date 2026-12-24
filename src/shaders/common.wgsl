@@ -1,7 +1,11 @@
 struct Frame {
   viewProj: mat4x4f, viewProjNJ: mat4x4f, prevViewProj: mat4x4f, invViewProj: mat4x4f, view: mat4x4f, cascade: array<mat4x4f, 3>,
-  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f, look: vec4f, cl0: vec4f, cl1: vec4f, cl2: vec4f, cl3: vec4f, warm: vec4f, storm: vec4f, bolt: vec4f,
+  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f, look: vec4f, cl0: vec4f, cl1: vec4f, cl2: vec4f, cl3: vec4f, warm: vec4f, storm: vec4f, bolt: vec4f, lamps: array<vec4f, 16>, film: vec4f, tail: vec4f, panel: vec4f, panelC: vec4f, fall: vec4f,
 };
+// panel: the middle of the instruments in the car's own space, and half their width; panelC: the light they send out, straight at the driver (brightness times lit area, m2)
+// tail: how strongly the right and the left tail lamp shine over the road (set against the headlamps by eye, not in candela; the brakes make them eight times as strong), and those of the other car, both alike; all 0 by day
+// film: only while a film shot is on: how far away it is sharp (m, 0 for a lens that is sharp everywhere), how strong the lens blurs the rest | zw, always: how far the wipers are through their stroke (0 to 1), how many seconds one takes there and back (0 when they are parked)
+// lamps: the eight fixed lamps nearest to the camera, two numbers each: place and reach, then colour times strength (candela)
 // storm: where its front and its back edge stand, metres along the wind from the middle of the valley, how much of it there is, how much light a stroke of lightning throws over the land | bolt: which way the stroke is, how bright, how high it starts (as a slope), its shape // cl0: how far the clouds have moved since each of the two pictures of them was drawn, seen from the camera; cl1: over the ground; cl2: how far the newer has taken over, their height, which two pictures; cl3: width of the shadow picture in km, 1 when there are any
 // look: gear (0 when going backwards), what turns metres a second into the speed shown, the white balance for red and for blue | cam.w time | sun.w unused | sunColor.w fog density | jitter.z frame, .w near | fx: wetness, flash, hurt, exposure | splits: cascade radii
 // wear: mud, dust, which shadow maps are showing | dyn: the car's own shadow map, dyn2 and rivalInv: the same for the other car in a race, rival.w: 1 if there is one | dents: where on the car (its own space), how deep
@@ -10,7 +14,25 @@ struct Frame {
 // shock: revs, how wet the ground is, how hard it rains, how bright the stars are | fx2: brake lights, dt, wind, speed | car: position, how far night has fallen
 @group(0) @binding(0) var<uniform> F: Frame;
 const PI = 3.14159265;
-const HALF = 9.; // half the width of the road, as in track.ts
+const HW = 1024.; // half the width of the world, in metres; the renderer puts the real figure here
+const BORE = vec4f(0., 0., 1., 0.); // the tunnel: where it starts (x, z) and which way it runs; the renderer puts the real figures here and in the next line
+const TAIL = vec3f(.53, .66, -2.05); // the left tail lamp, as LAMP in rain.wgsl; the renderer writes the present car's in here
+/// One tail lamp as a place in the car's own space sees it: which way it is, and how much of its light arrives there.
+fn tailAt(q: vec3f, side: f32) -> vec4f { let v = TAIL * vec3f(side, 1., 1.) - q; let d2 = dot(v, v) + .02; let L = v / sqrt(d2); return vec4f(L, pow(max(L.z, 0.), 6.) /* it is made to be seen from behind, and lets little fall straight down */ * smoothstep(0., 2.2, v.z) /* the bumper keeps it off the road close behind */ / d2); }
+// the car's mirrors: inside, right, left. Where each glass is in the car's own space and how much it bulges (1 / metres), which way it faces, and how far to the sides and up the picture of the road behind reaches (tangents). The renderer puts the present car's in here
+const GLASS = array<vec4f, 3>(vec4f(0., 9., 0., 0.), vec4f(0., 9., 0., 0.), vec4f(0., 9., 0., 0.));
+const GLASS_N = array<vec3f, 3>(vec3f(0., 0., -1.), vec3f(0., 0., -1.), vec3f(0., 0., -1.));
+const REACH = vec2f(.26, .114);
+const BORE2 = vec3f(1., 0., 0.); // how long it is, and how high its road stands at each end
+/// Where a point is in the tunnel: metres in from its start, to the side, above its road.
+fn bore(p: vec3f) -> vec3f { let d = p.xz - BORE.xy; let s = dot(d, BORE.zw); return vec3f(s, d.y * BORE.z - d.x * BORE.w, p.y - mix(BORE2.y, BORE2.z, s / BORE2.x)); }
+/// How high the roof stands above the road this far to the side; below zero outside it. As in tunnel.ts.
+fn roofAt(l: f32) -> f32 { let k = l / 7.9; if (abs(k) >= 1.) { return -1.; } return 3.0 + 4.5 * sqrt(1. - k * k); }
+/// How much of the sky's light still finds its way to a point: all of it, except in the tunnel, where it dies away a few metres in.
+fn daylit(p: vec3f) -> f32 { if (HW < 1500.) { return 1.; } let q = bore(p); if (q.x < -2.2 || q.x > BORE2.x + 2.2 || abs(q.y) > 8.4 || q.z > 7.9 || q.z < -2.) { return 1.; } let a = min(q.x, BORE2.x - q.x) + 2.2; return .90 * exp(-a / 6.) + .10 * exp(-a / 26.); }
+const HALF = 9.; // half the width of the road, as in track.ts; the renderer puts the real figures here and in the next two lines
+const LANE = 4.5; // the width of a lane: two each way on the racing roads, one each way on the coast
+const EDGE = .48; // how far in from the edge of the tarmac the white line runs
 fn hash3(p: vec3f) -> f32 { var q = fract(p * .1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
 fn noise3(p: vec3f) -> f32 {
   let i = floor(p); let f = fract(p); let u = f * f * (3. - 2. * f);

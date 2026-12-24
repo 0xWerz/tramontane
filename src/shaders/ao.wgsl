@@ -5,7 +5,7 @@
 fn P(px: vec2f) -> vec3f { let q = clamp(px, vec2f(0.), F.size.xy - 1.); return viewAt((floor(q) + .5) * F.size.zw, textureLoad(depth, vec2i(q), 0)); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let px = vec2f(g.xy) * 2. + 1.; let d = textureLoad(depth, vec2i(px), 0); if (d == 0.) { textureStore(outAo, g.xy, vec4f(1., 60000., 0., 0.)); return; }
-  let p = P(px); let V = normalize(-p); let N = normalize((F.view * vec4f(octDec(textureLoad(gN, vec2i(px), 0).xy), 0.)).xyz);
+  let p = P(px); let V = normalize(-p); let gn = textureLoad(gN, vec2i(px), 0).xyz; var N = normalize((F.view * vec4f(octDec(gn.xy), 0.)).xyz); if (gn.z > 19.5 && gn.z < 27.5) { N = V; } /* hair: that is the way the strand runs, not a surface */
   let R = clamp(-p.z * .06, .6, 4.); let rpx = clamp(R * F.proj.y * .5 * F.size.y / -p.z, 6., 130.); let j1 = ign(vec2f(g.xy), 0.); let j2 = ign(vec2f(g.yx) + 31., 1.); var vis = 0.;
   let SL = i32(F.q2.x); for (var s = 0; s < SL; s++) {
     let ph = (f32(s) + j1) / f32(SL) * PI; let o = vec2f(cos(ph), sin(ph)); let dv = vec3f(o, 0.); let od = dv - dot(dv, V) * V; let ax = normalize(cross(od, V));

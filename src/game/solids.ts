@@ -1,7 +1,7 @@
 /** Everything in the valley a car can run into, filed by 8 m square so looking around costs next to nothing. */
 export type Kind = 'tree' | 'hedge' | 'wall' | 'pole' | 'house';
 /** Round things have a radius. Buildings have half sizes and a heading instead. `id` says which hedge, or which stretch of wall. */
-export interface Solid { kind: Kind; x: number; z: number; r: number; id: number; yaw?: number; hw?: number; hd?: number; gone?: number }
+export interface Solid { kind: Kind; x: number; z: number; r: number; id: number; yaw?: number; hw?: number; hd?: number; gone?: number; /** Where it ends upwards, for things that stand below other ground. */ top?: number; /** Where it starts, for things that stand above other ground: a tree on the hill over a tunnel. */ foot?: number }
 const C = 8, key = (i: number, j: number) => (i + 512) * 1024 + j + 512;
 export class Solids {
   private grid = new Map<number, Solid[]>(); private out: Solid[] = []; private at = NaN; readonly all: Solid[] = [];
