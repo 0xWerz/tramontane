@@ -11,6 +11,7 @@ if [ ! -d "$W" ]; then
   git -C "$W" config gc.auto 0                    # never repack: dist/ keeps whatever was copied there
   git -C "$W" config receive.unpackLimit 1000000  # every object arrives as its own file, each well under the host's 25 MiB limit
 fi
+git -C "$W" config maintenance.auto false && git -C "$W" config receive.autogc false   # newer versions of git tidy up after a push whatever gc.auto says
 # Every object is a plain file, so a clone never asks for something that is not there. Git's built-in HTTP library on macOS loses its place when
 # the site answers "not found" partway through a clone over HTTP/2, which the usual packed layout makes it do; this layout avoids that altogether.
 git push -q --force "$W" HEAD:refs/heads/main
