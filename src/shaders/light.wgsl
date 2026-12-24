@@ -93,18 +93,32 @@ fn beams(p: vec3f, N: vec3f, V: vec3f, dif: vec3f, f0: vec3f, rough: f32, inv: m
 /// The sky a car hides from the ground under it.
 fn beneath(q: vec3f) -> f32 { if (abs(q.x) < 1.6 && abs(q.z) < 3.2 && q.y < .7) { return mix(textureSampleLevel(under, linS, vec2f(q.x / 3.2, q.z / 6.4) + .5, 0.).r, 1., smoothstep(.05, .6, abs(q.y))); } return 1.; }
 /// LEAN is for the modes below Maximum: mirrors look for what they show in fewer, longer steps, and soft shadows take fewer reads (softFew).
-override LEAN: bool = false; override LOOKS: i32 = 9; // a number set from outside and not a plain constant: that rounds otherwise in one pixel of 100,000
+override LEAN: bool = false; override LOOKS: i32 = 9;
 fn ssr(p: vec3f, r: vec3f, px: vec2f) -> vec4f {
   if (F.q2.y < .5) { return vec4f(0.); }
   var t = .25 + ign(px, 7.) * .5; var last = 0.;
-  for (var i = 0; i < select(34, 20, LEAN); i++) {
+  for (var i = 0; i < 34; i++) {
     let q = F.viewProj * vec4f(p + r * t, 1.); if (q.w <= 0.) { break; } let uv = vec2f(q.x / q.w * .5 + .5, .5 - q.y / q.w * .5); if (any(uv < vec2f(0.)) || any(uv > vec2f(1.))) { break; }
     let zs = F.jitter.w / max(textureLoad(depth, vec2i(uv * F.size.xy), 0), 1e-7); let dz = q.w - zs;
     if (dz > 0. && dz < (t - last) * 1.6 + .25) {
       var lo = last; var hi = t; var huv = uv; for (var k = 0; k < 5; k++) { let m = (lo + hi) * .5; let h = F.viewProj * vec4f(p + r * m, 1.); huv = vec2f(h.x / h.w * .5 + .5, .5 - h.y / h.w * .5); if (h.w > F.jitter.w / max(textureLoad(depth, vec2i(huv * F.size.xy), 0), 1e-7)) { hi = m; } else { lo = m; } }
       let w = F.prevViewProj * vec4f(p + r * hi, 1.); let pu = vec2f(w.x / w.w * .5 + .5, .5 - w.y / w.w * .5); let e = smoothstep(vec2f(0.), vec2f(.08), pu) * smoothstep(vec2f(0.), vec2f(.08), 1. - pu); return vec4f(min(textureSampleLevel(hist, linS, pu, 0.).rgb, vec3f(30.)), e.x * e.y);
     }
-    last = t; t = select(t * 1.17 + .12, t * 1.32 + .2, LEAN);
+    last = t; t = t * 1.17 + .12;
+  } return vec4f(0.);
+}
+/// The same for High and below: longer steps along a line worked out once, and no further once three looks in a row find only sky. Not three in all: gaps between leaves would end it, and crowns get holes in the puddles.
+fn ssrFew(p: vec3f, r: vec3f, px: vec2f) -> vec4f {
+  if (F.q2.y < .5) { return vec4f(0.); }
+  var t = .25 + ign(px, 7.) * .5; var last = 0.; var open = 0; let c0 = F.viewProj * vec4f(p, 1.); let c1 = F.viewProj * vec4f(r, 0.);
+  for (var i = 0; i < 20; i++) {
+    let q = c0 + c1 * t; if (q.w <= 0.) { break; } let uv = vec2f(q.x / q.w * .5 + .5, .5 - q.y / q.w * .5); if (any(uv < vec2f(0.)) || any(uv > vec2f(1.))) { break; }
+    let zd = textureLoad(depth, vec2i(uv * F.size.xy), 0); open = select(0, open + 1, zd == 0.); if (open == 3) { break; } let zs = F.jitter.w / max(zd, 1e-7); let dz = q.w - zs;
+    if (dz > 0. && dz < (t - last) * 1.6 + .25) {
+      var lo = last; var hi = t; var huv = uv; for (var k = 0; k < 5; k++) { let m = (lo + hi) * .5; let h = c0 + c1 * m; huv = vec2f(h.x / h.w * .5 + .5, .5 - h.y / h.w * .5); if (h.w > F.jitter.w / max(textureLoad(depth, vec2i(huv * F.size.xy), 0), 1e-7)) { hi = m; } else { lo = m; } }
+      let w = F.prevViewProj * vec4f(p + r * hi, 1.); let pu = vec2f(w.x / w.w * .5 + .5, .5 - w.y / w.w * .5); let e = smoothstep(vec2f(0.), vec2f(.08), pu) * smoothstep(vec2f(0.), vec2f(.08), 1. - pu); return vec4f(min(textureSampleLevel(hist, linS, pu, 0.).rgb, vec3f(30.)), e.x * e.y);
+    }
+    last = t; t = t * 1.32 + .2;
   } return vec4f(0.);
 }
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32(i & 1u) * 4. - 1., f32(i >> 1u) * 4. - 1., 0., 1.); }
@@ -129,7 +143,7 @@ fn ssr(p: vec3f, r: vec3f, px: vec2f) -> vec4f {
   }
   if (leaf > 0.) { let th = max(dot(-N, Ls), 0.) * .75 + .25; let fw = pow(max(dot(-V, Ls), 0.), 5.); c += alb * mix(vec3f(1.15, .92, .26), vec3f(.78, 1.18, .34), clamp((alb.g - alb.r) / max(alb.g, .001) * 3., 0., 1.)) * F.sunColor.rgb * sh * leaf * (th * .62 + fw * mix(1.5, .55, step(.70, leaf))) * (1. - .82 * F.car.w); }
   let R = reflect(-V, N); var spec = textureSampleLevel(env, envS, envUv(normalize(mix(R, N, rough * rough * .6))), rough * 5.).rgb; 
-  spec *= mix(1., smoothstep(-.25, .25, R.y), .85); if (rough < .34) { let s = ssr(p + N * .04, R, px); spec = mix(spec, s.rgb, s.a * smoothstep(.34, .18, rough)); }
+  spec *= mix(1., smoothstep(-.25, .25, R.y), .85); if (rough < .34) { var s: vec4f; if (LEAN) { s = ssrFew(p + N * .04, R, px); } else { s = ssr(p + N * .04, R, px); } spec = mix(spec, s.rgb, s.a * smoothstep(.34, .18, rough)); }
   let e = vec4f(-1., -.0275, -.572, .022) * rough + vec4f(1., .0425, 1.04, -.04); let k = min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y; let ab = vec2f(-1.04, 1.04) * k + e.zw;
   c += dif * irr(N) * ao; c += spec * (f0 * ab.x + ab.y) * mix(clamp(pow(nv + ao, exp2(-16. * rough - 1.)) - 1. + ao, 0., 1.), 1., step(rough, .06)); c += alb * em; if (F.more.x > .01) { var hl = beams(p, N, V, dif, f0, rough, F.carInv); if (F.rival.w > 0.) { hl += beams(p, N, V, dif, f0, rough, F.rivalInv); } c += hl * F.more.x * mix(.35, 1., ao); }
   return vec4f(c * fog.a + fog.rgb, 1.);
