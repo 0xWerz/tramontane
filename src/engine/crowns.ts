@@ -1,0 +1,17 @@
+/**
+ * Which leaves and twigs of a tree can be seen from each side (made by tools/crowns.ts). A crown is many leaves deep, so about half of them hide behind the others wherever one stands. The lighter graphics modes leave those out: the leaves that are seen stay exactly as they are.
+ */
+export interface CrownSet { mesh: number; /** Nearest distance it is good for, in the tree's own metres. */ from: number; /** Cards and single triangles. */ n: number; bytes: number; at: number }
+export const ROOM = 8e6; // indices kept ready on the graphics chip
+export class Crowns {
+  private head: { az: number; slopes: [number, number]; sets: CrownSet[] }; private bits: Uint8Array; private by = new Map<number, number[]>(); private own = new Map<number, Uint32Array>(); private ready = new Map<number, [number, number]>(); private used = 0; private made = 0; private out = new Uint32Array(3e5);
+  constructor(buf: ArrayBuffer, private indices: (mesh: number) => Uint32Array, private isLeaf: (mesh: number, corner: number) => boolean, private put: (at: number, list: Uint32Array<ArrayBuffer>) => void) { const n = new DataView(buf).getUint32(0, true); this.head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); this.bits = new Uint8Array(buf, 4 + n); this.head.sets.forEach((s, i) => { const l = this.by.get(s.mesh) ?? []; l.push(i); this.by.set(s.mesh, l); }); }
+  /** Once a frame, before anything is asked: room is only cleared between two pictures. */
+  begin() { this.made = 0; if (this.used > ROOM - 2e6) { this.used = 0; this.ready.clear(); } }
+  /** Which list serves a camera at x, y, z in the tree's own space; -1 when only the whole tree will do. */
+  side(mesh: number, x: number, y: number, z: number) { const l = this.by.get(mesh); if (!l) return -1; const d = Math.hypot(x, z), up = (y - 1) / d, [lo, hi] = this.head.slopes; if (up < lo - .02 || up > hi + .02) return -1; let s = -1; for (const i of l) if (d >= this.head.sets[i].from) s = i; if (s < 0) return -1; const a = Math.atan2(x, z) / (2 * Math.PI), key = s * this.head.az + Math.floor((a - Math.floor(a)) * this.head.az) % this.head.az; return this.ready.has(key) || this.make(key) ? key : -1; }
+  list(key: number) { return this.ready.get(key)!; } mesh(key: number) { return this.head.sets[Math.floor(key / this.head.az)].mesh; }
+  private make(key: number) { if (this.made >= 3) return false; /* the rest have their turn in the next pictures */ const s = this.head.sets[Math.floor(key / this.head.az)], I = this.indices(s.mesh), at = s.at + key % this.head.az * s.bytes; if (this.used + I.length > ROOM) return false; if (this.out.length < I.length) this.out = new Uint32Array(I.length); this.made++; let n = 0, q = 0; const B = this.bits, two = this.pairs(s.mesh, I); for (let t = 0; t < I.length; q++) { const k = two[q] ? 6 : 3; if (B[at + (q >> 3)] >> (q & 7) & 1) for (let i = 0; i < k; i++) this.out[n++] = I[t + i]; t += k; } this.put(this.used, this.out.slice(0, n)); this.ready.set(key, [this.used, n]); this.used += n; return true; }
+  /** For each card or triangle in turn: is it a leaf card, two triangles in one? The same rule as in tools/crowns.ts. */
+  private pairs(mesh: number, I: Uint32Array) { let p = this.own.get(mesh); if (!p) { const o: number[] = []; for (let t = 0; t < I.length;) { const two = this.isLeaf(mesh, I[t]) && t + 3 < I.length && I[t + 3] === I[t] && I[t + 4] === I[t + 2]; o.push(two ? 1 : 0); t += two ? 6 : 3; } this.own.set(mesh, p = Uint32Array.from(o)); } return p; }
+}
