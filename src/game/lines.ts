@@ -1,6 +1,7 @@
 /** Every word spoken after the first night. a: the younger one, b: the older one, f: their father, on tape; c: the child; r: the radio; t: the younger one, on tape.
  * How long a line stands on the screen comes from its recording; while there is none, from how long it takes to say. */
 import LIPS from './lips.json';
+import CUTS from './cuts.json';
 export const LINES: Record<string, string | string[]> = {
   a6: 'Wait. Stop the car.', a7: 'Go back.', a9: 'Two four. Seven zero.',
   // Nine
@@ -26,7 +27,11 @@ export const LINES: Record<string, string | string[]> = {
   // When they reach you
   a78: 'We’ve done this bit.', a79: 'I’ve got that feeling again.', a80: 'Who’s that? They weren’t there before.' };
 const mouths = LIPS as unknown as Record<string, [number, string, number][]>;
+/** With which line each scene (scenes.ts) begins to use the list above, in its order. */ const FIRST = ['a11', 'r1', 'a41', 'a49', 'a49', 'a57', 'a68', 'b42'];
+/** Everything that can be said in a scene, so that it is there before it is needed: lips do not wait for a recording. */
+export const ahead = (sc: number) => { const all = Object.keys(LINES), next = FIRST.slice(sc + 1).find(q => q !== FIRST[sc]), late = all.indexOf('a78'); return FIRST[sc] ? [...all.slice(all.indexOf(FIRST[sc]), next ? all.indexOf(next) : late), ...all.slice(late), /* said again here and there */ 'a6', 'a7', 'a9', 'a44', 'a48', 't1'] : []; };
 /** Whether somebody has already spoken it. */ export const recorded = (id: string) => id in mouths;
 const breath = (s: string) => .75 + s.split(/\s+/).length * .30 + (s.match(/[.,…?!]/g)?.length ?? 0) * .16;
+/** Where each piece of a longer line ends in its recording, seconds. */ const cuts = CUTS as unknown as Record<string, number[]>;
 /** The pieces of a line, each with the seconds it stays: by the recording, shared out by how much is said in each. */
-export const pieces = (id: string): [string, number][] => { const q = LINES[id] ?? id, all = typeof q === 'string' ? [q] : q, w = all.map(breath), m = mouths[id], long = m?.length ? m[m.length - 1][0] + .5 : 0, k = long ? long / w.reduce((a, b) => a + b, 0) : 1; return all.map((s, i) => [s, Math.max(1.1, w[i] * k)]); };
+export const pieces = (id: string): [string, number][] => { const q = LINES[id] ?? id, all = typeof q === 'string' ? [q] : q, w = all.map(breath), m = mouths[id], c = cuts[id]; if (c?.length === all.length) return all.map((s, i) => [s, c[i] - (c[i - 1] ?? 0) + (i === all.length - 1 ? .5 : 0)]); const long = m?.length ? m[m.length - 1][0] + .5 : 0, k = long ? long / w.reduce((a, b) => a + b, 0) : 1; return all.map((s, i) => [s, Math.max(1.1, w[i] * k)]); };
