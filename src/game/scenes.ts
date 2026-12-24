@@ -11,7 +11,7 @@ const both = (long: number, glow = .085): Shot => ({ long, cabin: true, see: q =
 // ---- eleven times round: one camera that never moves, and the light that does
 const LAPS = [3.2, 2.7, 2.3, 2.0, 1.75, 1.55, 1.4, 1.3, 1.2, 1.2, 3.6], HOURS = [33.1, 36.3, 40.2, 41.35, 43.6, 49.2, 54.35, 57.4, 60.6, 64.3, 65.25];
 const montage: Reel = { staged: true, back: 0, shots: LAPS.map((long, i): Shot => ({ long, see: q => { const b = beside!.sign; return { eye: fixed(b, 1.35, 1.50, 5.6), at: fixed(b, -.62, 1.62, 0), mm: 35, stop: 4, on: 5.8 + 0 * i * q.s }; } })), said: [[.9, 'a24'], [6.3, 'a25'], [10.6, 'b15'], [20.0, 'a26']],
-  every: (s, t) => { let i = 0, a = 0; while (i < LAPS.length - 1 && t >= a + LAPS[i]) a += LAPS[i++]; if (i !== lapNow) { lapNow = i; s.w.hours = HOURS[i]; s.w.put(34 - 2 - 9.7 * LAPS[i] * .40, 70, -2.9); if (i < LAPS.length - 1) s.w.cue(HOURS[i + 1]); } s.drive = chauffeur(s.w.car, s.w.track, 19.4); s.dim = i === LAPS.length - 1 ? m.smooth(LAPS[i] - .8, LAPS[i], t - a) : m.smooth(.10, .0, t - a) * (i ? 1 : 0); }, end: s => { s.drive = null; lapNow = -1; s.dim = 0; s.next(1, 0); } };
+  every: (s, t) => { let i = 0, a = 0; while (i < LAPS.length - 1 && t >= a + LAPS[i]) a += LAPS[i++]; if (i !== lapNow) { lapNow = i; s.w.hours = HOURS[i]; s.w.put(34 - 2 - 9.7 * LAPS[i] * .40, 70, -2.9); if (i < LAPS.length - 1) s.w.cue(HOURS[i + 1]); } s.drive = chauffeur(s.w.car, s.w.track, 19.4); s.dim = i === LAPS.length - 1 ? m.smooth(LAPS[i] - .8, LAPS[i], t - a) : i ? m.smooth(.10, .0, t - a) : m.smooth(.80, .50, t); /* out of the dark, once its sky is there */ }, end: s => { s.drive = null; lapNow = -1; s.dim = 0; s.next(1, 0); } };
 let lapNow = -1, beside: Story['w']['beside'] | null = null;
 
 // ---- the shelter, by daylight
