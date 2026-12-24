@@ -7,6 +7,7 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f };
 @fragment fn merge(@builtin(position) p: vec4f) -> O { let q = vec2i(p.xy); let h = textureLoad(c, q, 0); return O(vec4f(textureLoad(a, q, 0).rgb, h.r), vec4f(textureLoad(b, q, 0).rgb, h.g)); }
 @group(0) @binding(0) var ms: texture_2d<f32>;
 @group(0) @binding(1) var mp: sampler;
+@fragment fn grow(@builtin(position) p: vec4f) -> @location(0) vec4f { return textureSampleLevel(ms, mp, p.xy * .5 / vec2f(textureDimensions(ms)), 0.); }
 @fragment fn mip(@builtin(position) p: vec4f) -> @location(0) vec4f { return textureSampleLevel(ms, mp, p.xy * 2. / vec2f(textureDimensions(ms)), 0.); }
 @group(0) @binding(0) var es: texture_2d<f32>;
 @group(0) @binding(1) var ep: sampler;
