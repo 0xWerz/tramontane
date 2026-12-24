@@ -14,6 +14,7 @@ struct Frame {
 // shock: revs, how wet the ground is, how hard it rains, how bright the stars are | fx2: brake lights, dt, wind, speed | car: position, how far night has fallen
 @group(0) @binding(0) var<uniform> F: Frame;
 const PI = 3.14159265;
+const HOT = vec3f(1., .76, .46); // the light of a tungsten headlamp, against the white of the day
 const HW = 1024.; // half the width of the world, in metres; the renderer puts the real figure here
 const BORE = vec4f(0., 0., 1., 0.); // the tunnel: where it starts (x, z) and which way it runs; the renderer puts the real figures here and in the next line
 const TAIL = vec3f(.53, .66, -2.05); // the left tail lamp, as LAMP in rain.wgsl; the renderer writes the present car's in here

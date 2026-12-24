@@ -87,12 +87,13 @@ fn soft(p: vec3f, n: vec3f, nl: f32, a0: f32, map: i32, M: mat4x4f, R: f32) -> f
 /// it falls off with the square of the distance, as light from a small lamp does. Its strength is set against the moon the way real lamps compare: a road lit by headlamps is a few times brighter than one lit by a full moon, and anything standing up in the beam far brighter. `inv` takes a point in the world into the car's own space.
 fn beams(p: vec3f, N: vec3f, V: vec3f, dif: vec3f, f0: vec3f, rough: f32, inv: mat4x4f) -> vec3f {
   let q = (inv * vec4f(p, 1.)).xyz; if (q.z < 1.6 || q.z > 150. || abs(q.x) > q.z * 1.4 + 4.) { return vec3f(0.); } let Nc = (inv * vec4f(N, 0.)).xyz; let Vc = (inv * vec4f(V, 0.)).xyz; var c = vec3f(0.); let a = max(rough * rough, .004); let a2 = a * a; let nv = max(dot(Nc, Vc), 1e-3);
+  /* the water does not lie even: stones stand out of it and drops keep breaking it, so a lamp's reflection is a path of glints, not a slab */ let w = noise3(vec3f(p.xz * 7., F.cam.w * 1.7)) * .35 + noise3(p * vec3f(2.3, 0., 2.3) + 11.) * .40 + noise3(p * vec3f(.7, 0., .7) + 5.) * .25; let glint = mix(1., .03 + .75 * smoothstep(.45, .72, w), F.shock.y * smoothstep(.75, .25, rough));
   for (var i = 0; i < 2; i++) {
     let v = q - LAMP * vec3f(select(-1., 1., i == 1), 1., 1.); let d2 = dot(v, v); let L = -v / sqrt(d2); let nl = dot(Nc, L); let on = select(inv[0].w, inv[1].w, i == 1); /* 0 once it is smashed or torn off, little on a dying battery, when the filament only glows orange */ if (nl <= 0. || on <= 0.) { continue; } let I = lampAt(q, i) * exp(-bankAt(p) * sqrt(d2)) * on * mix(vec3f(1.25, .72, .30), vec3f(1.), smoothstep(.05, .7, on));
     let H = normalize(Vc + L); let nh = max(dot(Nc, H), 0.); let vh = max(dot(Vc, H), 0.); let n2 = max(nh * nh, 1e-4); /* the slopes of a wet road are spread like those of water, with no long tail (Cox and Munk, 1954): each lamp draws one narrow streak */ let D = exp((n2 - 1.) / (a2 * n2)) / (PI * a2 * n2 * n2); let G = .5 / max(nl * sqrt(nv * nv * (1. - a2) + a2) + nv * sqrt(nl * nl * (1. - a2) + a2), 1e-4); let Fr = f0 + (1. - f0) * pow(1. - vh, 5.);
-    c += (dif / PI * (1. - Fr) + min(D * G, 30.) * Fr) * nl * I * PI;
+    c += (dif / PI * (1. - Fr) + min(D * G, 30.) * glint * Fr) * nl * I * PI;
   }
-  return c * vec3f(1., .86, .66);
+  return c * HOT * 1.45;
 }
 /// Tail lamps and brake lamps on whatever is behind the car: a red pool on the road, streaks of it when the road is wet.
 fn tails(p: vec3f, N: vec3f, V: vec3f, dif: vec3f, f0: vec3f, rough: f32, inv: mat4x4f, cd: vec2f) -> vec3f {

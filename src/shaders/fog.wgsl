@@ -10,7 +10,7 @@ fn glow(inv: mat4x4f, dir: vec3f, far: f32, j: f32) -> vec3f {
   let o = (inv * vec4f(F.cam.xyz, 1.)).xyz; let v = (inv * vec4f(dir, 0.)).xyz; var a = 0.; var b = min(far, 95.); let z0 = LAMP.z + .05; if (abs(v.z) > 1e-4) { let t = (z0 - o.z) / v.z; if (v.z > 0.) { a = max(a, t); } else { b = min(b, t); } } else if (o.z < z0) { return vec3f(0.); } if (b <= a) { return vec3f(0.); }
   /* most of the steps go where the ray passes nearest to the lamps */ let near = clamp(dot(vec3f(0., LAMP.y, LAMP.z) - o, v), a, b); let d0 = max(length(o + v * near - vec3f(0., LAMP.y, LAMP.z)), .25); let A = atan((a - near) / d0); let B = atan((b - near) / d0); var s = 0.;
   for (var i = 0; i < 20; i++) { let t = near + d0 * tan(mix(A, B, (f32(i) + j) / 20.)); let q = o + v * t; let w = (B - A) / 20. * (d0 + (t - near) * (t - near) / d0); let p = F.cam.xyz + dir * t; var I = 0.; for (var k = 0; k < 2; k++) { let on = select(inv[0].w, inv[1].w, k == 1); if (on <= 0.) { continue; } let l = q - LAMP * vec3f(select(-1., 1., k == 1), 1., 1.); let d2 = max(dot(l, l), .02); let n = l / sqrt(d2); let mu = dot(v, -n); let ph = mix(.09, .4512 / (4. * PI * pow(1.5476 - 1.48 * mu, 1.5)), .7); let wide = exp(-dot(n.xy, n.xy) * 9.) * step(0., n.z); I += (lampAt(q, k) * exp(-n.y * n.y * 14.) * smoothstep(.0, .35, n.z) + 2600. * .045 * wide / d2) * ph * on; } let low = bankAt(p); s += min(I, 60.) * (mist(p) + low) * exp(-low * (t + length(q - vec3f(0., LAMP.y, LAMP.z)))) * w; }
-  return s / (1. + s * 30.) * vec3f(1., .87, .69); /* film gives way slowly where the mist burns out round a lamp */
+  s *= mix(.55, .16, F.shock.z); /* rain washes the air clean: what is lit in a downpour is the drops, not the mist */ return s / (1. + s * 30.) * HOT; /* film gives way slowly where the mist burns out round a lamp */
 }
 /// Looking into a headlamp: light scattered inside the eye lays a veil round the lamp that falls off with the square of the angle (Stiles and Holladay; Vos, "On the cause of disability glare", 2003). Nothing of it is left when something stands in front of the lamp.
 fn dazzle(inv: mat4x4f, dir: vec3f) -> vec3f {
@@ -19,8 +19,8 @@ fn dazzle(inv: mat4x4f, dir: vec3f) -> vec3f {
     let l = LAMP * vec3f(select(-1., 1., k == 1), 1., 1.); let w = (vec4f(l + vec3f(0., 0., .05) - inv[3].xyz, 0.) * inv).xyz; let to = w - F.cam.xyz; let d2 = dot(to, to); let c = dot(dir, to) / sqrt(d2); if (c < .8) { continue; }
     let q = F.viewProj * vec4f(w, 1.); let uv = vec2f(q.x / q.w * .5 + .5, .5 - q.y / q.w * .5); if (q.w <= 0. || any(uv <= vec2f(0.)) || any(uv >= vec2f(1.))) { continue; }
     var open = 0.; let r = .05 * F.size.y / q.w; for (var i = 0; i < 5; i++) { let at = uv * F.size.xy + vec2f(f32(i % 3) - 1., f32(i / 2) - 1.) * r; open += .2 * step(q.w - .4, F.jitter.w / max(textureLoad(depth, vec2i(clamp(at, vec2f(0.), F.size.xy - 1.)), 0), 1e-7)); }
-    let n = normalize(o - l); let E = lampAt(o, k) + 90. * smoothstep(0., .5, n.z) / d2; let a = 2. * (1. - c); s += on * open * E / (1. + E * 28.) /* a camera's glass scatters less than an eye, and is stopped down for a lamp this near */ * .003 / (a + 3e-5 + .0016 / d2) * smoothstep(.40, .02, a); }
-  return min(s, 40.) * vec3f(1., .90, .74);
+    let n = normalize(o - l); let E = lampAt(o, k) + 90. * smoothstep(0., .5, n.z) / d2; let a = 2. * (1. - c); s += on * open * E / (1. + E * 28.) /* a camera's glass scatters less than an eye, and is stopped down for a lamp this near */ * 6.5e-5 / pow(a + 3e-5 + .0012 / d2, 1.16) * exp(-a * 9.); /* no edge anywhere: a glow with a rim round it is a drawn one */ }
+  return min(s, 40.) * mix(HOT * vec3f(1., .92, .80), HOT, smoothstep(.0, .05, s));
 }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) g: vec3u) {
   let px = vec2f(g.xy) * 2. + 1.; let d = textureLoad(depth, vec2i(px), 0); let e = worldAt(px * F.size.zw, d) - F.cam.xyz; let far = min(length(e), 1100.); let dir = normalize(e);

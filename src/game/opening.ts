@@ -1,9 +1,10 @@
 /** The first minute: two people in a car at night, in the rain. It is filmed, not played back: the car really drives, on the same road and tyres you are about to have.
  * Nothing says when it ends. The last shot comes down behind the car and stays there, and from then on the first key you touch is yours. */
 import * as m from '../engine/math'; import type { View } from './camera'; import type { Car, Drive } from './car'; import { ease, Film, plus, slow, type Ground, type Line, type Shot } from './film'; import { chauffeur } from './pilot'; import type { Track } from './track';
+/** The two big dials of the 240Z: how far left the revs and the speed are, how high, how far forwards. */ const DIALS = [-.329, -.511, .738, .236];
 const SHOTS: Shot[] = [
-  // The dials come up out of the dark, and into focus.
-  { long: 7, cabin: true, see: q => { const [x, y, z] = q.head, side = Math.sign(x) || 1; return { eye: plus(q.car(x - side * (.16 - .05 * q.u), y - .13, z + .06 + .05 * q.u), q.hand(.0016)), at: q.car(x - side * .02, y - .335, z + .72), mm: 58, stop: 1.2, on: 1.3 - .62 * ease(m.clamp((q.s - 1.2) / 2.6, 0, 1)) }; } },
+  // The dials come up out of the dark, and into focus: a lens a hand's breadth from the glass, with the steering wheel behind it. From the revs, trembling at two thousand, across to the speed.
+  { long: 7, cabin: true, see: q => { const k = slow(m.clamp((q.s - 1.8) / 4.8, 0, 1)), x = m.lerp(DIALS[0] + .012, m.lerp(DIALS[0], DIALS[1], .80), k); return { eye: plus(q.car(x + .034 - .050 * k, DIALS[2] + .058 - .010 * k, DIALS[3] - .225 + .012 * k), q.hand(.0007)), at: q.car(x, DIALS[2] + .003, DIALS[3]), mm: 32, stop: 5.6, on: .232 + .5 * (1 - ease(m.clamp((q.s - .9) / 2.3, 0, 1))) }; } },
   // From the other seat: wet road, wipers, as far as the lamps reach.
   { long: 5.2, cabin: true, see: q => { const [x, y, z] = q.head; return { eye: plus(q.car(-x, y - .015, z - .10), q.hand(.003)), at: q.car(-x * .30 + .25 * Math.sin(q.s * .22), y - .16, z + 6), mm: 27, stop: 1.6, on: 16 }; } },
   // The two of them, by the light of the dials.
