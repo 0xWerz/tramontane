@@ -45,6 +45,7 @@ const MAX_PASSES = 48;
 /** Per-pass GPU milliseconds from hardware timestamps, smoothed, with no stall: readback buffers rotate. */
 export class Profiler {
   readonly ms = new Map<string, number>(); /** Milliseconds from the first pass starting to the last one ending, smoothed. */ span = 0;
+  /** Told of every frame's own times, for measuring: which passes, their milliseconds, and the whole of it. */ tap: ((names: string[], ms: number[], all: number) => void) | null = null;
   private set: GPUQuerySet | null = null;
   private resolve!: GPUBuffer;
   private ring: { buf: GPUBuffer; busy: boolean; names: string[] }[] = [];
@@ -75,6 +76,7 @@ export class Profiler {
     return () => void slot.buf.mapAsync(GPUMapMode.READ, 0, bytes).then(() => {
       const t = new BigUint64Array(slot.buf.getMappedRange(0, bytes));
       let lo = t[0], hi = t[1]; for (let i = 0; i < slot.names.length; i++) { if (t[i * 2] < lo) lo = t[i * 2]; if (t[i * 2 + 1] > hi) hi = t[i * 2 + 1]; } const all = Number(hi - lo) / 1e6; if (all > 0 && all < 400) this.span = this.span ? this.span + (all - this.span) * .12 : all;
+      this.tap?.(slot.names, slot.names.map((_, i) => Number(t[i * 2 + 1] - t[i * 2]) / 1e6), all);
       slot.names.forEach((n, i) => {
         const ms = Number(t[i * 2 + 1] - t[i * 2]) / 1e6, old = this.ms.get(n);
         if (ms >= 0 && ms < 1000) this.ms.set(n, old === undefined ? ms : old + (ms - old) * 0.1);
