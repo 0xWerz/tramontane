@@ -10,10 +10,10 @@ fn lampAt(q: vec3f, i: i32) -> f32 { let v = q - LAMP * vec3f(select(-1., 1., i 
 /// so rain passes behind the car and in front of the hills; and none nearer than `near`, which keeps it out of the cabin. It is laid over the finished picture rather than drawn into the scene, because the smoothing between frames that steadies everything else would wipe out anything this thin and this fast.
 fn rainIn(d: vec3f, dist: f32, near: f32) -> vec3f {
   let rel = F.fall.xyz; /* how the drops move past the eye, whether it rides along or stands by the road (renderer.ts) */ let sp = length(rel); let A = rel / sp;
-  let e1 = normalize(cross(A, select(vec3f(1., 0., 0.), vec3f(0., 0., 1.), abs(A.x) > .8))); let e2 = cross(A, e1); let da = dot(d, A); let dp = d - A * da; let sn = length(dp); if (sn < .02) { return vec3f(0.); } let phi = atan2(dot(dp, e2), dot(dp, e1)) / (2. * PI) + .5;
+  let e1 = normalize(cross(A, select(vec3f(1., 0., 0.), vec3f(0., 0., 1.), abs(A.x) > .8))); let e2 = cross(A, e1); let da = dot(d, A); let dp = d - A * da; let sn = length(dp); if (sn <= .10) { return vec3f(0.); } /* fades to nothing there anyway */ let phi = atan2(dot(dp, e2), dot(dp, e1)) / (2. * PI) + .5;
   let ang = 2. / (F.proj.y * F.size.y); let len = max(sp * .0125, select(.12, .26, F.film.x > 0.)); let sky = irr(vec3f(0., 1., 0.)) * .95 + F.sunColor.rgb * (.06 + .5 * pow(max(dot(d, F.sun.xyz), 0.), 6.)); var c = vec3f(0.); var r = 1.;
   for (var k = 0; k < 4; k++) {
-    let t = r / sn; if (t < dist && t < 70. && t > near) { let fk = f32(k); let q = F.cam.xyz + d * t; var wide = max(.0012, .8 * ang * t); if (F.film.x > 0.) { let b = F.film.y * abs(1. / F.film.x - 1. / t) * t / F.proj.y * .7; wide = min(sqrt(wide * wide + b * b), .0062 * r); } /* out of focus a streak is wide and faint */ let xi = phi * 230.; let col = floor(xi); let h2 = hash3(vec3f(col, fk, 9.)); let fx = (fract(xi) - (.2 + .6 * h2)) * r * (2. * PI / 230.); if (fx * fx > 5.5 * wide * wide) { r *= 2.; continue; } /* nothing of this column's streaks reaches this pixel */ let h1 = hash3(vec3f(col, fk, 3.));
+    let t = r / sn; if (t >= dist || t >= 20.) { break; } if (t > near) { let fk = f32(k); let q = F.cam.xyz + d * t; var wide = max(.0012, .8 * ang * t); if (F.film.x > 0.) { let b = F.film.y * abs(1. / F.film.x - 1. / t) * t / F.proj.y * .7; wide = min(sqrt(wide * wide + b * b), .0062 * r); } /* out of focus a streak is wide and faint */ let xi = phi * 230.; let col = floor(xi); let h2 = hash3(vec3f(col, fk, 9.)); let fx = (fract(xi) - (.2 + .6 * h2)) * r * (2. * PI / 230.); if (fx * fx > 5.5 * wide * wide) { r *= 2.; continue; } /* nothing of this column's streaks reaches this pixel */ let h1 = hash3(vec3f(col, fk, 3.));
       let si = t * da / (len * 5.) - F.fall.w + h1 * 31.; let h3 = hash3(vec3f(col, floor(si), fk + 20.));
       if (h3 < .6 * F.shock.z) { let fs = fract(si) * 5.; let along = smoothstep(0., .3, fs) * smoothstep(1., .3, fs) * (.85 + .15 * sin(fs * 17. + h1 * 40.)); /* a falling drop wobbles, which gives a streak its faint beading */
         var lit = sky; if (F.more.x > .01) { let qc = (F.carInv * vec4f(q, 1.)).xyz; lit += HOT * min((lampAt(qc, 0) * F.carInv[0].w + lampAt(qc, 1) * F.carInv[1].w) * .05, .45) * F.more.x; }
@@ -21,6 +21,19 @@ fn rainIn(d: vec3f, dist: f32, near: f32) -> vec3f {
     r *= 2.;
   }
   return c * .42;
+}
+/// The same for the modes below Maximum: a pixel hardly ever holds two drops, so the light on them is worked out once, where the brightest is, and not for each of the four tubes.
+fn rainFew(d: vec3f, dist: f32, near: f32) -> vec3f {
+  let rel = F.fall.xyz; let sp = length(rel); let A = rel / sp; let e1 = normalize(cross(A, select(vec3f(1., 0., 0.), vec3f(0., 0., 1.), abs(A.x) > .8))); let e2 = cross(A, e1); let da = dot(d, A); let dp = d - A * da; let sn = length(dp); if (sn <= .10) { return vec3f(0.); } let phi = atan2(dot(dp, e2), dot(dp, e1)) / (2. * PI) + .5;
+  let ang = 2. / (F.proj.y * F.size.y); let len = max(sp * .0125, select(.12, .26, F.film.x > 0.)); var much = 0.; var most = 0.; var at = 0.; var r = 1.;
+  for (var k = 0; k < 4; k++) {
+    let t = r / sn; if (t >= dist || t >= 20.) { break; } if (t > near) { let fk = f32(k); var wide = max(.0012, .8 * ang * t); if (F.film.x > 0.) { let b = F.film.y * abs(1. / F.film.x - 1. / t) * t / F.proj.y * .7; wide = min(sqrt(wide * wide + b * b), .0062 * r); } let xi = phi * 230.; let col = floor(xi); let h2 = hash3(vec3f(col, fk, 9.)); let fx = (fract(xi) - (.2 + .6 * h2)) * r * (2. * PI / 230.);
+      if (fx * fx <= 5.5 * wide * wide) { let h1 = hash3(vec3f(col, fk, 3.)); let si = t * da / (len * 5.) - F.fall.w + h1 * 31.; let h3 = hash3(vec3f(col, floor(si), fk + 20.));
+      if (h3 < .6 * F.shock.z) { let fs = fract(si) * 5.; let along = smoothstep(0., .3, fs) * smoothstep(1., .3, fs) * (.85 + .15 * sin(fs * 17. + h1 * 40.));
+        let a = exp(-fx * fx / (wide * wide)) * along * min(1., .0022 / wide) * (.35 + h3) * smoothstep(20., 6., t) * smoothstep(.10, .42, sn); much += a; if (a > most) { most = a; at = t; } } } }
+    r *= 2.;
+  }
+  if (much <= 0.) { return vec3f(0.); } var lit = irr(vec3f(0., 1., 0.)) * .95 + F.sunColor.rgb * (.06 + .5 * pow(max(dot(d, F.sun.xyz), 0.), 6.)); if (F.more.x > .01) { let q = (F.carInv * vec4f(F.cam.xyz + d * at, 1.)).xyz; lit += HOT * min((lampAt(q, 0) * F.carInv[0].w + lampAt(q, 1) * F.carInv[1].w) * .05, .45) * F.more.x; } return lit * much * .42;
 }
 /// How strongly a falling drop sends light on, by the angle it is turned through (1 would be the same in every direction): nearly all of it goes on ahead, bent a little, very little goes sideways, and some comes back, most of it at the angle of the rainbow (geometrical optics of a water sphere; van de Hulst, "Light Scattering by Small Particles", 1957).
 fn dropPhase(c: f32) -> f32 { let a = acos(clamp(c, -1., 1.)); let bow = (a - 2.41) / .09; return .09 + 2.6 * exp(-a / .34) + .34 * exp(-bow * bow) + .22 * smoothstep(2.4, 3.1, a); }

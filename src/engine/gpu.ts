@@ -6,7 +6,7 @@ const WANTED: GPUFeatureName[] = ['timestamp-query', 'shader-f16', 'rg11b10ufloa
 export const card = { name: '', first: '' };
 export interface Gpu {
   device: GPUDevice; queue: GPUQueue; canvas: HTMLCanvasElement; context: GPUCanvasContext; format: GPUTextureFormat;
-  has(f: GPUFeatureName): boolean; profiler: Profiler;
+  has(f: GPUFeatureName): boolean; profiler: Profiler; /** The chip draws a picture tile by tile in its own small memory: Apple's, and those in phones. */ tiled: boolean;
 }
 
 export async function initGpu(canvas: HTMLCanvasElement, onLost: (why: string) => void): Promise<Gpu> {
@@ -27,7 +27,7 @@ export async function initGpu(canvas: HTMLCanvasElement, onLost: (why: string) =
   const context = canvas.getContext('webgpu') as GPUCanvasContext;
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: 'opaque' });
-  return { device, queue: device.queue, canvas, context, format, has: f => device.features.has(f), profiler: new Profiler(device) };
+  return { device, queue: device.queue, canvas, context, format, has: f => device.features.has(f), profiler: new Profiler(device), tiled: /^(apple|arm|qualcomm|img-tec|broadcom)/.test(I?.vendor ?? '') };
 }
 
 /** Compiles WGSL and fails loudly with the offending source line, rather than leaving a blank screen. */

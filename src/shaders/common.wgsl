@@ -1,6 +1,6 @@
 struct Frame {
   viewProj: mat4x4f, viewProjNJ: mat4x4f, prevViewProj: mat4x4f, invViewProj: mat4x4f, view: mat4x4f, cascade: array<mat4x4f, 3>,
-  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f, look: vec4f, cl0: vec4f, cl1: vec4f, cl2: vec4f, cl3: vec4f, warm: vec4f, storm: vec4f, bolt: vec4f, lamps: array<vec4f, 16>, film: vec4f, tail: vec4f, panel: vec4f, panelC: vec4f, fall: vec4f,
+  cam: vec4f, sun: vec4f, sunColor: vec4f, size: vec4f, jitter: vec4f, proj: vec4f, fx: vec4f, splits: vec4f, sh: array<vec4f, 9>, shock: vec4f, fx2: vec4f, car: vec4f, carInv: mat4x4f, probe: vec4f, paint: vec4f, wear: vec4f, dents: array<vec4f, 8>, dyn: mat4x4f, dyn2: mat4x4f, rivalInv: mat4x4f, rival: vec4f, q: vec4f, q2: vec4f, more: vec4f, look: vec4f, cl0: vec4f, cl1: vec4f, cl2: vec4f, cl3: vec4f, warm: vec4f, storm: vec4f, bolt: vec4f, lamps: array<vec4f, 16>, film: vec4f, tail: vec4f, panel: vec4f, panelC: vec4f, fall: vec4f,box: vec4f, box2: vec4f, 
 };
 // panel: the middle of the instruments in the car's own space, and half their width; panelC: the light they send out, straight at the driver (brightness times lit area, m2)
 // tail: how strongly the right and the left tail lamp shine over the road (set against the headlamps by eye, not in candela; the brakes make them eight times as strong), and those of the other car, both alike; all 0 by day
@@ -11,6 +11,7 @@ struct Frame {
 // wear: mud, dust, which shadow maps are showing | dyn: the car's own shadow map, dyn2 and rivalInv: the same for the other car in a race, rival.w: 1 if there is one | dents: where on the car (its own space), how deep
 // q: grass thickness, where grass ends, shadow samples, fog steps | q2: ambient shading directions, mirror reflections, 1 when the sky has been relit, where grass starts to thin
 // more: headlamps on (0 to 1), lamps lit in windows, how far the leaves have turned (below zero: how fresh the spring green is), how bare the trees are
+// box, box2: the only part of each car's own shadow map that can have anything in it, as seen from a point that may look as far as the sun's soft edge reaches: left, top, right, bottom
 // shock: revs, how wet the ground is, how hard it rains, how bright the stars are | fx2: brake lights, dt, wind, speed | car: position, how far night has fallen
 @group(0) @binding(0) var<uniform> F: Frame;
 const PI = 3.14159265;
@@ -50,6 +51,8 @@ fn worldAt(uv: vec2f, d: f32) -> vec3f { let h = F.invViewProj * vec4f(uv.x * 2.
 fn viewAt(uv: vec2f, d: f32) -> vec3f { let z = F.jitter.w / max(d, 1e-7); let n = vec2f(uv.x * 2. - 1., 1. - uv.y * 2.) + F.proj.zw; return vec3f(n * z / F.proj.xy, -z); }
 fn envUv(d: vec3f) -> vec2f { return vec2f(fract(atan2(d.z, d.x) / (2. * PI) + 1.), acos(clamp(d.y, -1., 1.)) / PI); }
 fn irr(n: vec3f) -> vec3f { let s = F.sh; let c = max(s[0].rgb + s[1].rgb * n.y + s[2].rgb * n.z + s[3].rgb * n.x + s[4].rgb * n.x * n.y + s[5].rgb * n.y * n.z + s[6].rgb * (3. * n.z * n.z - 1.) + s[7].rgb * n.x * n.z + s[8].rgb * (n.x * n.x - n.y * n.y), vec3f(0.)); return mix(vec3f(dot(c, vec3f(.2126, .7152, .0722))), c, .80) * vec3f(1.03, 1., .97); }
+/// Which of the four half-size points in each two by two is looked at in this frame, where only one is.
+fn oneOf4() -> vec2i { let k = i32(F.jitter.z) & 3; return vec2i(k & 1, (k >> 1) ^ (k & 1)); }
 fn lum(c: vec3f) -> f32 { return dot(c, vec3f(.2126, .7152, .0722)); }
 
 /// The year turning, on the ground: grass goes on growing through a mild winter, only duller and mixed with straw; in spring it is fresh.
