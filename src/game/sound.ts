@@ -64,7 +64,7 @@ export class Sound {
     if (this.c) { if (this.c.state === 'suspended' && !document.hidden) void this.c.resume(); return; }
     const c = this.c = new AudioContext({ latencyHint: 'interactive' }), l = c.createDynamicsCompressor(); l.threshold.value = -9; l.knee.value = 8; l.ratio.value = 4; l.attack.value = .006; l.release.value = .22; l.connect(c.destination);
     const gain = (v: number, to: AudioNode) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; }, filter = (type: BiquadFilterType, f: number, to: AudioNode, q = .7) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; };
-    this.loud = gain(this.muted ? 0 : this.volume, l); this.voices = gain(1, this.loud); this.duck = gain(1, this.loud); this.master = this.duck; this.cabin = filter('lowpass', 18000, this.master, .5); this.eng = gain(0, this.cabin); this.out = gain(this.level[1], this.cabin); this.sky_ = gain(1, this.master); this.open_ = gain(this.level[1], this.sky_); this.near = gain(this.level[1], this.master); this.tyre = gain(1, this.out); this.airy = filter('lowpass', 1500, this.open_, .4); this.leafy = filter('lowpass', 4200, this.open_, .4); this.spray = filter('highpass', 900, this.tyre, .5);
+    this.loud = gain(this.muted ? 0 : this.volume, l); this.voices = gain(1, this.loud); this.duck = gain(1, this.loud); this.master = this.duck; this.band = gain(this.music, this.duck); this.cabin = filter('lowpass', 18000, this.master, .5); this.eng = gain(0, this.cabin); this.out = gain(this.level[1], this.cabin); this.sky_ = gain(1, this.master); this.open_ = gain(this.level[1], this.sky_); this.near = gain(this.level[1], this.master); this.tyre = gain(1, this.out); this.airy = filter('lowpass', 1500, this.open_, .4); this.leafy = filter('lowpass', 4200, this.open_, .4); this.spray = filter('highpass', 900, this.tyre, .5);
     // what comes back off things the car passes: its own noise, a few milliseconds late, on the side the thing is on. A row of trees goes whup, whup, whup; a wall is a steady brightening
     { const split = c.createGain(); this.side = [-1, 1].map((sd, i) => { const p = c.createStereoPanner(); p.pan.value = sd * .92; p.connect(this.cabin); const g = gain(0, p), dl = c.createDelay(.1); dl.delayTime.value = i ? .017 : .012; split.connect(dl); dl.connect(g); return g; }); this.far = gain(.6, filter('highpass', 450, filter('lowpass', 4200, split))); }
     // the valley answering: a quiet, dull copy of the loudest things, a third of a second late
@@ -84,6 +84,14 @@ export class Sound {
   say(k: string, tries = 40) { const c = this.c; if (!c) return; if (!this.have(k)) { if (tries > 0) setTimeout(() => this.say(k, tries - 1), 50); return; } const s = c.createBufferSource(), g = c.createGain(), b = this.buf.get(k)!, t = c.currentTime; s.buffer = b; g.gain.value = 1.15; s.connect(g).connect(this.voices); s.onended = () => g.disconnect(); s.start(); const d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.40, t, .10); d.setTargetAtTime(1, t + b.duration, .55); }
   /** Sends for these now, so that they are there when they are needed. */
   want(...k: string[]) { for (const q of k) this.have(q); }
+  /** Music, one piece at a time (tools/audio/score.py): it comes in softly, makes room for voices like everything else, and is thrown away when it has been played. Without a name, whatever plays dies away. */
+  tune(k: string | null, rise = .4, again = 0) {
+    const c = this.c, old = this.playing; this.wanted = k; if (old && c) { this.playing = null; const g = old.g.gain, t = c.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(0, t, .9); old.s.onended = null; old.s.stop(t + 5); setTimeout(() => { old.g.disconnect(); if (this.wanted !== old.k) { this.buf.delete(old.k); this.asked.delete(old.k); } }, 5200); } if (!k || !c) return;
+    if (!this.have(k)) { setTimeout(() => { if (this.wanted === k) this.tune(k, rise, again); }, 120); return; }
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf.get(k)!; g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(1, c.currentTime + rise); s.connect(g).connect(this.band); s.start(); const now = this.playing = { s, g, k };
+    s.onended = () => { g.disconnect(); if (this.playing !== now) return; this.playing = null; if (again) { setTimeout(() => { if (this.wanted === k && !this.playing) this.tune(k, rise, again); }, again * 1000); return; } this.wanted = null; this.buf.delete(k); this.asked.delete(k); };
+  }
+  private playing: { s: AudioBufferSourceNode; g: GainNode; k: string } | null = null; private wanted: string | null = null; private band!: GainNode; private music = 1;
   /** Somebody turns the dial. */
   radio() { if (!this.have('radio')) { setTimeout(() => { if (this.buf.has('radio')) this.shot('radio', .32, 1, .25); }, 900); return; } this.shot('radio', .32, 1, .25); }
   /** Has this recording, or sends for it: false until it is here. */
@@ -98,10 +106,11 @@ export class Sound {
   }
   private bed(k: string, v: number, slow: number, to: AudioNode, pan?: number, name = k) { if (!this.n[name]) { if (v < .006 || !this.have(k)) return; this.play(k, to, pan, name); } this.to(this.n[name].g.gain, v, slow); }
   private to(p: AudioParam, v: number, t: number) { const a = this.aim.get(p); if (a !== undefined && Math.abs(a - v) < Math.max(.002, Math.abs(a) * .004)) return; this.aim.set(p, v); p.setTargetAtTime(v, this.c!.currentTime, t); }
-  /** Separate levels for the engine and for everything else. */
-  mix(engine: number, world: number) { this.level = [engine, world]; if (!this.c) return; const t = this.c.currentTime; this.out.gain.setTargetAtTime(world, t, .04); this.open_.gain.setTargetAtTime(world * (this.inside ? .3 : 1), t, .04); this.near.gain.setTargetAtTime(world, t, .04); }
+  /** Separate levels for the engine, for the music and for everything else. */
+  mix(engine: number, world: number, music = 1) { this.level = [engine, world]; this.music = music; if (this.c) this.band.gain.setTargetAtTime(music, this.c.currentTime, .04); if (!this.c) return; const t = this.c.currentTime; this.out.gain.setTargetAtTime(world, t, .04); this.open_.gain.setTargetAtTime(world * (this.inside ? .3 : 1), t, .04); this.near.gain.setTargetAtTime(world, t, .04); }
   /** What you hear while paused: the engine ticking over and the birds, so volume changes can be judged. */
   idle(dt: number) { this.frame(dt, { rpm: 900, speed: 0, shift: 0, throttle: 0, hit: 0, limit: 0, gear: this.gear, wheels: [], p: [this.ear.x, 0, this.ear.z], R: [1, 0, 0, 0, 1, 0, 0, 0, 1] } as unknown as Car, this.inside); }
+  /** Everything goes quiet at once, voices too, or comes back. */ hush(k: number) { if (this.c) this.to(this.loud.gain, this.muted ? 0 : this.volume * k, k ? .35 : .02); }
   /** Silence without throwing anything away; start() picks up again. */
   pause() { if (this.c?.state === 'running') void this.c.suspend(); }
   /** A single sound, placed left or right. Loud ones come back off the hills. */

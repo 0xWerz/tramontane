@@ -3,7 +3,7 @@ import * as m from '../engine/math'; import type { Car } from './car'; import { 
 export class Glide { x = 0; v = 0; to(goal: number, w: number, dt: number) { const y = this.x - goal, t = (this.v + w * y) * dt, e = Math.exp(-w * dt); this.x = goal + (y + t) * e; this.v = (this.v - w * t) * e; return this.x; } set(x: number) { this.x = x; this.v = 0; return x; } }
 export interface View { eye: m.Vec3; at: m.Vec3; up: m.Vec3; fov: number }
 /** Where you asked to look: turned by ox, oy, this far out, and the camera settings. */
-export interface Wish { view: number; ox: number; oy: number; zoom: number; dist: number; fov: number; shake: number }
+export interface Wish { view: number; ox: number; oy: number; zoom: number; dist: number; fov: number; shake: number; /** Metres higher than usual, to look over the roof at what is on the road ahead. */ lift?: number }
 export interface World { height(x: number, z: number): number; near(x: number, z: number): Iterable<Solid> }
 type M4 = ArrayLike<number>; const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x)), soft = (x: number, most: number) => most * Math.tanh(x / most), above = (a: number, b: number, k: number) => .5 * (a + b + Math.sqrt((a - b) ** 2 + k * k)); /* the higher of two, with the corner rounded off */
 /**
@@ -13,7 +13,7 @@ type M4 = ArrayLike<number>; const wrap = (x: number) => Math.atan2(Math.sin(x),
 export class Camera {
   /** Where the bonnet view looks from. */ bonnet = [0, 1.16, .62];
   private cy = new Glide(); private slip = new Glide(); private calm = new Glide(); private turned = new Glide(); private far = new Glide(); private side = new Glide(); private y = new Glide(); private climb = new Glide(); private slope = new Glide(); private quick = new Glide(); private fov = new Glide(); private rush = new Glide(); private raise = new Glide(); private room = new Glide(); private px = new Glide(); private pz = new Glide(); private hx = new Glide(); private hy = new Glide(); private hz = new Glide(); private pitch = new Glide(); private roll = new Glide(); private hand = new Glide();
-  private was = [0, 0, 0]; private vel = [0, 0, 0]; private jolt = 0; private back = 0; private knock = 0; private time = 0;
+  private was = [0, 0, 0]; private vel = [0, 0, 0]; private jolt = 0; private back = 0; private over = new Glide(); private knock = 0; private time = 0;
   constructor(readonly out: View, private car: Car, private world: World) { this.room.x = 1; }
   /** `dt`: how far the world moved on (0 while paused). `chas`, `body`: the car's place on the ground, and its body leaning on the springs. `head`: the driver's eyes at rest. `cut`: start afresh. `rewinding`: the car is being carried, not driven. */
   frame(dt: number, chas: M4, body: M4, head: number[], ask: Wish, cut: boolean, rewinding = false) {
@@ -35,8 +35,8 @@ export class Camera {
       far.v -= dv[0] * fx + dv[2] * fz; far.to(0, 4.2, dt); side.v -= dv[0] * fz - dv[2] * fx; side.to(0, 6, dt);
       const c0 = climb.x; climb.to(this.vel[1], 3.6, dt); y.x -= (this.vel[1] - climb.x) * dt; y.v -= climb.x - c0; y.to(0, 4.6, dt); /* up and down it follows the hill but not the bumps */ this.slope.to(chas[9], 4.5, dt); this.quick.to(sp, 4, dt); }
     const lag = soft(far.x, far.x > 0 ? 1.7 : 1.3), wide = soft(side.x, .7), lift = py + soft(y.x, .6), q = this.quick.x, slope = this.slope.x * 4.5, ox = fx * lag + fz * wide, oz = fz * lag - fx * wide, held = 1 - .7 * free;
-    const back = (low ? 4.4 : 5.35) * ask.dist - m.smooth(20, 75, q) * .55, eh = (low ? .92 : 1.50) - .6, el = m.clamp(Math.atan2(eh, back) + ask.oy, -.10, 1.38), ed = Math.hypot(back, eh) * ask.zoom;
-    m.set3(eye, px - X * Math.cos(el) * ed + ox * held, lift + .6 + Math.sin(el) * ed - slope * .45 * (1 - free), pz - Z * Math.cos(el) * ed + oz * held); m.set3(at, m.lerp(px + X * 5 + ox * .35, px, free), m.lerp(lift + (low ? .72 : .84) + slope * .5, lift + .62, free), m.lerp(pz + Z * 5 + oz * .35, pz, free)); m.set3(up, 0, 1, 0);
+    const back = (low ? 4.4 : 5.35) * ask.dist - m.smooth(20, 75, q) * .55, over = low ? 0 : cut ? this.over.set(ask.lift ?? 0) : this.over.to(ask.lift ?? 0, 1.2, dt), eh = (low ? .92 : 1.50) - .6 + over, el = m.clamp(Math.atan2(eh, back) + ask.oy, -.10, 1.38), ed = Math.hypot(back, eh) * ask.zoom;
+    m.set3(eye, px - X * Math.cos(el) * ed + ox * held, lift + .6 + Math.sin(el) * ed - slope * .45 * (1 - free), pz - Z * Math.cos(el) * ed + oz * held); m.set3(at, m.lerp(px + X * 5 + ox * .35, px, free), m.lerp(lift + (low ? .72 : .84) - over * .35 + slope * .5, lift + .62, free), m.lerp(pz + Z * 5 + oz * .35, pz, free)); m.set3(up, 0, 1, 0);
     this.clear(dt, px, lift + .9, pz, cut); this.ground(dt, sp, cut);
     const want = m.lerp(.93, 1.28, m.smooth(6, 80, q)) - lag * .07; this.out.fov = (cut ? this.fov.set(want) : this.fov.to(want, 3, dt)) + ask.fov * .01745 + this.rush.x * .17;
   }

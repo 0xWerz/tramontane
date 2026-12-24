@@ -48,5 +48,6 @@ export class Wreck {
     if (this.met && !this.fixed && round && d > HIDDEN && !this.next) { this.clear(); try { localStorage.removeItem(this.key); } catch { /* nothing was kept */ } }
   }
   private put(w: Saved) { const f = [w.R[6], w.R[8]], z = this.car.zcg; this.solid = { kind: 'house', x: w.p[0] - f[0] * z, z: w.p[2] - f[1] * z, r: 0, id: -1, yaw: Math.atan2(f[0], f[1]), hw: .86, hd: 2.12 }; this.solids.add(this.solid); }
+  /** The story takes it off the road, or puts it back (plant). */ lift() { this.clear(); this.fixed = true; }
   private clear() { if (!this.here) return; this.play.release(this.here.ruins); if (this.solid) this.solid.gone = 1; this.solid = null; this.here = null; this.close = false; this.version++; }
 }

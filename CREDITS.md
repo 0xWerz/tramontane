@@ -80,6 +80,10 @@ The whole cabin (dashboard, dials, console, seats, doors, roof lining, steering 
 
 The voices in the story are not recordings of people, and none of them imitates anybody. The older sibling and the radio were spoken by [VoxCPM2](https://github.com/OpenBMB/VoxCPM), an open speech model by OpenBMB (Apache 2.0 licence), from written descriptions of who is talking and how. The younger sibling was spoken by [Ming 3.0 TTS](https://huggingface.co/inclusionAI/Ming-3.0-tts-0.5B), an open speech model by inclusionAI (MIT licence), with a voice that comes with it. Both ran on the Mac this game is made on, through [mlx-audio](https://github.com/Blaizzy/mlx-audio) by Prince Canuma (MIT licence). The scripts are `tools/audio/voices.py` and `voices-ming.py` (the takes), `voices.sh` (putting them in the car and on the radio) and `lips.py` (when each sound is said, so that the mouths move with it).
 
+## Music
+
+The two pieces, on the first page and at the end, were written for this game. Every note in them is a recording of somebody playing: an upright piano, a cello section, a viola section and one double bass from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios (CC0). `tools/audio/score.py` holds the score and puts the notes together.
+
 ## Sound
 
 The Datsun's engine, which the Silvia borrows with a turbo added, is one real car throughout: a 3.2 litre six, recorded at its exhaust by Evan Boyerman. The Mistral's is a real four-cylinder, recorded at its exhaust by Nox_Sound, ticking over as another one recorded by Dan_AudioFile. Every sound below was cut, filtered and levelled for the game; the engine recordings were also cut into single engine cycles and re-timed so they can follow the rev counter.

@@ -69,7 +69,7 @@ fn fbm2(p: vec2f) -> f32 { return vn(p) * .5 + vn(p * 2.03 + 11.) * .25 + vn(p *
   if (U.misc.y < .5) {
     if (U.deck.w > .002 && d.y > 0.) { let band = exp(-pow(dot(d, normalize(vec3f(.42, .35, .84))), 2.) * 14.); c += vec3f(.55, .62, .8) * .0028 * band * (.4 + fbm2(d.xz / (d.y + .3) * 5.)) * U.deck.w * open * bare * smoothstep(.015, .22, d.y); }
     c += U.disc.rgb * smoothstep(.999983, .999991, dot(d, U.sun.xyz)) * open;
-    let cm = dot(d, U.moon.xyz); if (cm > .99997 && U.disc.w > 0.) { let R = normalize(cross(vec3f(0., 1., 0.), U.moon.xyz)); let Uu = cross(U.moon.xyz, R); let x = dot(d, R) / .0056; let y = dot(d, Uu) / .0056; let r2 = x * x + y * y; if (r2 < 1.) { let n = R * x + Uu * y - U.moon.xyz * sqrt(1. - r2); let lit = max(dot(n, U.sun.xyz), 0.); c += vec3f(1., .97, .9) * U.disc.w * (pow(lit, .6) + .006) * (.72 + .5 * fbm2(vec2f(x, y) * 2.2 + 3.)) * smoothstep(1., .9, r2) * open; } }
+    /* the moon itself is drawn with the stars (moonAt in light.wgsl): this picture is far too coarse for it */
   }
   return vec4f(c, open); // the fourth number says how much open sky this is, so stars know where they may show
 }

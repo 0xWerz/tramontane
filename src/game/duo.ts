@@ -3,12 +3,12 @@
  * So every bump, mark and dent happens on both sides by itself, and nothing ever stutters because a message was late.
  * One of the two leads: their computer decides when a scene begins. If they leave, the other one has the whole story already, and goes on. */
 import { clamp } from '../engine/math'; import { relay } from './crowd'; import type { Car, Drive } from './car'; import type { Parts } from './parts';
-const WRAP = 600000 /* ms: short enough that a small number still holds it to a tenth of a millisecond */, BEAT = 1000 / 30, STATE = 40, LOOK = 6, BLOW = 9, VERSION = 1, RAD = 60 / (2 * Math.PI);
+const WRAP = 600000 /* ms: short enough that a small number still holds it to a tenth of a millisecond */, BEAT = 1000 / 30, STATE = 40, LOOK = 6, BLOW = 9, VERSION = 3, RAD = 60 / (2 * Math.PI);
 const Kind = { State: 1, Look: 2, Blows: 3, Piece: 4 } as const, PIECE = 236, Flag = { Hand: 1, Boost: 2, Analog: 4, Back: 8, Taken: 16 } as const;
 /** Where the story is: enough to start it, or to walk in on it. */
-export interface Where { at: number; hours: number; found: boolean; /** Whether it begins with the opening film. */ film: boolean; paint: string }
+export interface Where { at: number; hours: number; found: boolean; /** Whether it begins with the opening film. */ film: boolean; paint: string; /** The scene after the first night, and where the two of you have stopped for good: sample, side, clothes, one after the other. */ sc?: number; stood?: number[] }
 /** What somebody who arrives in the middle needs to know besides: which scene is on, and since when. */
-export interface Midway extends Where { scene: '' | 'opening' | 'wreck'; since: number }
+export interface Midway extends Where { scene: '' | 'opening' | 'wreck'; since: number; /** How many of the scene's steps are done, and what they were told; how far into its film it is, below zero if none is on. */ st?: number; xs?: number[]; rt?: number }
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'; export const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => LETTERS[b % LETTERS.length]).join('');
 /** The code in what somebody typed or pasted: the code itself, or the whole link. */
 export const codeIn = (s: string) => /with=([a-z0-9]{5,16})/i.exec(s)?.[1].toLowerCase() ?? /^\s*([a-z0-9]{5,16})\s*$/i.exec(s)?.[1].toLowerCase() ?? '';

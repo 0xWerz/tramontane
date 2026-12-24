@@ -1,0 +1,32 @@
+/** Every word spoken after the first night. a: the younger one, b: the older one, f: their father, on tape; c: the child; r: the radio; t: the younger one, on tape.
+ * How long a line stands on the screen comes from its recording; while there is none, from how long it takes to say. */
+import LIPS from './lips.json';
+export const LINES: Record<string, string | string[]> = {
+  a6: 'Wait. Stop the car.', a7: 'Go back.', a9: 'Two four. Seven zero.',
+  // Nine
+  a11: 'There was a tape in it.', b5: 'Put it back.', a12: 'It’s got my writing on it.', t1: ['If you’ve found this, you’ve found the car.', 'We’ve been round eleven times. It’s always the same sign.', 'When the grass stands still, don’t you.', 'And whatever you do, don’t stop …', '… for the child.'],
+  a13: 'That’s me.', b6: 'It’s somebody like you.', a14: 'Remy. That’s me.', b7: 'The light, nine. We’ll be there for breakfast.', a15: 'What do you think is left in it?', b8: 'Twenty years of seagulls.', a16: 'Did he ever take you with him? To light it?', b9: 'Sometimes.', a17: 'What was it like?', b10: 'Warm. It turns very slowly. You’d think it would be quick.',
+  a18: 'There. That’s it, isn’t it?', b11: 'That’s it.', a19: 'It’s dark.', b12: 'It’s been dark since.', a20: 'We’ve come back to it.', b13: 'It’s another one.', a21: 'Another one. With our plate.', a22: 'Nine.', b14: 'There are two signs.', a23: 'With the same dent?', a24: 'Nine.', a25: 'Nine.', b15: 'Stop saying it.', a26: 'Eleven times round.',
+  // The grass
+  r1: ['Gale warning. Tramontane, force nine, until after midnight.', 'After midnight, nothing. I have nothing written here.'], a27: 'Eleven. That’s what it said.', b16: 'Then this is twelve.', a28: 'Why can I hear the tyres?', b17: 'The wind’s gone.', a29: 'Look at the grass.', a30: 'Remy. There are people.', b18: 'I see them.', a31: 'They’re not doing anything.', b19: 'No.',
+  a32: 'That’s a kid. Stop. Stop the car!', b20: 'No.', a33: 'It’s a child, Remy.', b21: 'You heard the tape.', a34: 'Don’t stop. It said don’t stop.', a35: 'Faster. Please.', a36: 'They’re closer. They were not that close.', a37: 'There’s a car. There’s another car!', b22: 'Those are our lamps.', a38: 'Follow it.', a39: 'Seven.', b23: 'What?', a40: 'The sign. It says seven.',
+  // The one ahead
+  a41: 'Closer. I want to see the plate.', b24: 'There’s only one car with that plate.', a42: 'There are three now.', a43: 'He’s tied something to that post. The white thing. Get me next to it.', a44: 'Missed it. It’ll come round.', a45: 'Got it. It’s a tape.',
+  f1: ['It’s Dad. I don’t know if you’ll get these. I tie them on where you might look.', 'I can’t stop. I tried it, up at the pass, and it went quiet, and they came right up to the glass.', 'It’s moving air they can’t stand. Wind. Or a car, if it’s doing more than fifty.', 'So tonight I’m the wind.'], a46: 'He’s alive.', b25: 'It’s an old tape, Lou.', a47: 'It was still swinging.', a48: 'Five.',
+  // Sixty-three
+  a49: 'They’re gone.', b26: 'There’s wind.', a50: 'It’s the same bolt. Everything fits.', a51: 'The shelter. Where the kid was. Pull in.', a52: ['Somebody’s been counting. On the wall.', 'Forty. Fifty. Sixty-one.'], b27: 'Sixty-three.', a53: 'What?', b28: 'Nothing. Let’s go.',
+  f2: ['Remy. It’s Dad again. You’re doing so well. I see you every time, I see the coat.', 'Don’t run out when I come. If I stop, it all stops.', 'When it’s light, and there’s wind in the grass, you walk home, and you don’t look round for me.', 'I’ll be home before the wind drops.'], a54: 'You said you were at home. With me.', b29: 'I was eleven.', b30: 'The light had gone out. He said come on, you can hold the torch.', b31: ['Then the wind dropped. He put me in there. He gave me his coat.', 'He said, count me round.'], a55: 'Sixty-three.', b32: 'And then it got light. And there was wind in the grass. So I walked.', a56: 'You did what he told you.', b33: ['He came past me, Lou. On the road. He flashed the lamps.', 'And I didn’t turn round.'], b34: 'I never told anyone he was still driving.',
+  // The gap
+  a57: 'The kid in the shelter.', b35: 'What stops here, stays.', a58: 'So he still sees you. Every time round.', f3: ['They turn to the lamps, I’ve noticed. If it comes to it, put them out.', 'I’m a bit slower than I was. It’s the quiet, it gets into the engine.', 'I’m not tired. Don’t go thinking I’m tired.'], a59: 'They’re in the road.', a60: 'Lamps. Put them out!', a61: 'I can’t see.', b36: 'I know the road.', a62: 'Play mine again.', a63: 'There. There’s a gap in it.', b37: 'What did you say?', a64: 'I haven’t said it yet. Give me the recorder.',
+  t2: ['If you’ve found this, you’ve found the car.', 'We’ve been round eleven times. It’s always the same sign.', 'When the grass stands still, don’t you.', 'And whatever you do, don’t stop, except for the child.'], a65: 'Slow down by the car. I’ll throw it in.', a66: 'Three.', a67: 'One.',
+  // Count me round
+  a68: 'It’s stopped. All of it.', b38: 'He’s stopped.', a69: 'Lamps out. Let it roll.', a70: 'There. Stop next to it.', a71: 'Engine off.', a72: 'Wait.', a73: 'Don’t look at them.', c1: 'Is it morning?', b39: 'Nearly.', c2: 'I counted.', b40: 'I know. Sixty-three.', c3: 'Sixty-four.', f4: 'Remy?', b41: 'You can stop now, Dad.', f5: 'Is it light?', a74: 'It’s getting light.',
+  // The light
+  b42: 'The lamp’s still out.', f6: 'You go ahead. I’m right behind you.', a75: 'Is he there?', b43: 'He’s there.', a76: 'Is he still there?', b44: 'He’s there.', a77: 'Remy. There’s nobody.', b45: 'I know. He’s home.', r2: ['The coast road is open, from the pass to the light.', 'I repeat. The coast road is open.'],
+  // When they reach you
+  a78: 'We’ve done this bit.', a79: 'I’ve got that feeling again.', a80: 'Who’s that? They weren’t there before.' };
+const mouths = LIPS as unknown as Record<string, [number, string, number][]>;
+/** Whether somebody has already spoken it. */ export const recorded = (id: string) => id in mouths;
+const breath = (s: string) => .75 + s.split(/\s+/).length * .30 + (s.match(/[.,…?!]/g)?.length ?? 0) * .16;
+/** The pieces of a line, each with the seconds it stays: by the recording, shared out by how much is said in each. */
+export const pieces = (id: string): [string, number][] => { const q = LINES[id] ?? id, all = typeof q === 'string' ? [q] : q, w = all.map(breath), m = mouths[id], long = m?.length ? m[m.length - 1][0] + .5 : 0, k = long ? long / w.reduce((a, b) => a + b, 0) : 1; return all.map((s, i) => [s, Math.max(1.1, w[i] * k)]); };

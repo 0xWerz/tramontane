@@ -1,20 +1,21 @@
 /** Where every evening begins: the coast road, your car standing in it with its lamps on, the name of the game. Then who is coming with you.
  * Tramontane is made for two people. The first choice is always the friend; playing alone is there, one line further down. */
-import * as m from '../engine/math'; import type { View } from './camera'; import type { Car } from './car'; import { codeIn, type Duo } from './duo'; import { Film, plus, slow, type Ground, type Shot } from './film'; import { make, Pages, plan, type Page, type Row } from './pages'; import type { Track } from './track';
+import * as m from '../engine/math'; import type { View } from './camera'; import type { Car } from './car'; import { codeIn, type Duo } from './duo'; import { Film, plus, slow, type Ground, type Shot } from './film'; import { make, Pages, plan, type Page, type Row } from './pages'; import type { Stood } from './story'; import type { Track } from './track';
 // One slow move, there and back in a minute and a half: low behind the car, close to the wet road. The car stands on the right; the left of the picture is dark, for the words.
 const SHOTS: Shot[] = [{ long: 1e9, see: q => { const u = .5 - .5 * Math.cos(q.s * Math.PI * 2 / 90); return { eye: plus(q.car(2.9 - .8 * u, .60 + .22 * u, -7.0 + 1.3 * u), q.hand(.007)), at: q.car(1.85 - .35 * u, .86, 5.5), mm: 34, stop: 1.6, on: 6.6 - 1.1 * u }; } }];
 /** What is written down between two evenings. */
-export interface Kept { v: 1; at: number; /** The story's clock, see storyDay. */ hours: number; found: boolean; /** The room you played in, so that the same friend can come back by the same link. */ code?: string }
+export interface Kept { v: 1; at: number; /** The story's clock, see storyDay. */ hours: number; found: boolean; /** The room you played in, so that the same friend can come back by the same link. */ code?: string; /** The scene of the story (scenes.ts), and where you have stopped for good. */ sc?: number; stood?: Stood[] }
 const KEY = 'tr.story';
 export const kept = (): Kept | null => { try { const q = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Kept | null; return q?.v === 1 && Number.isFinite(q.at) && Number.isFinite(q.hours) ? q : null; } catch { return null; } };
 export const keep = (q: Kept | null) => { try { if (q) localStorage.setItem(KEY, JSON.stringify(q)); else localStorage.removeItem(KEY); } catch { /* private window: it lasts until the page is closed */ } };
 /** What the game does when something is chosen. `fresh`: from the beginning. */
-export interface Acts { begin(fresh: boolean): void; settings(): void; racing(): void; /** The first thing pressed: from here on there may be sound. */ wake(): void; tick(): void; /** The friend has got in. */ arrived(): void }
+export interface Acts { begin(fresh: boolean): void; settings(): void; racing(): void; /** The first thing pressed: from here on there may be sound. */ wake(): void; tick(): void; /** The friend has got in. */ arrived(): void; /** The screen goes dark. */ leave(): void }
 const CREDITS: [string, string][] = [
   ['Tramontane', 'A game by 0xWerz. The engine, the car physics, the coast, the two people in the car and their story were made for it.'],
   ['The cars', 'Built on models by Lexyc16 (Datsun 240Z), Martin Trafas (Mistral) and Socksthecat (Silvia S15), CC BY 4.0, all changed for this game.'],
   ['The people', 'Bodies made with MakeHuman and MPFB. Clothes by Mindfront, Elvaerwyn and punkduck, CC BY.'],
   ['The land', 'Trees, ground, rock and walls from scans by Poly Haven and ambientCG, public domain.'],
+  ['The music', 'Written for this game and put together from single notes played by real musicians, recorded by Versilian Studios (VSCO 2 Community Edition), public domain.'],
   ['The sound', 'Real recordings, given to everyone by the people who made them. Each one is named in the full list.'] ];
 export class Front extends Film {
   readonly pages: Pages; private seats = plan(); private wrong = make('p', 'wrong'); /** Going to black, and since when. */ private dark = -1; private woken = false;
@@ -52,7 +53,7 @@ export class Front extends Film {
   private names(at: number) { const box = make('div', 'who'); for (const [a, b] of CREDITS) box.append(make('h3', '', a), make('p', '', b)); const p = make('p'), a = make('a', '', 'The full list, with every name and licence'); a.href = 'https://github.com/0xWerz/tramontane/blob/main/CREDITS.md'; a.target = '_blank'; a.rel = 'noopener'; p.append(a); p.style.marginTop = '1.1em'; box.append(p); this.pages.show({ name: 'names', dim: true, head: 'Credits', body: box, back: () => this.main(at), rows: [{ text: 'Back', go: () => this.main(at) }] }); }
   private start() { this.acts.begin(this.fresh); }
   /** The screen goes dark, and it begins. Driving on alone needs no dark: the camera simply gets in. */
-  leaving(black: boolean) { this.pages.close(); if (black) this.dark = 0; }
+  leaving(black: boolean) { this.pages.close(); this.acts.leave(); if (black) this.dark = 0; }
   gone() { this.pages.close(); setTimeout(() => this.pages.el.remove(), 1200); }
   /** `since`: seconds since you chose to drive on, or below zero while it waits. The camera then settles behind the car while the engine catches. */
   frame(dt: number, cam: View, since: number) { if (this.done) return; this.t += dt; if (this.dark >= 0) { this.dark += dt; this.black.style.opacity = String(m.smooth(0, 1.35, this.dark)); } const k = since < 0 ? 0 : slow(m.clamp(since / 2.8, 0, 1)); this.shoot(SHOTS, 0, this.t, dt, cam, k); if (k >= 1) this.leave(); }
