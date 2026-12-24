@@ -21,12 +21,17 @@ Neither is a real person. Their bodies were made with [MakeHuman's](https://stat
 | Lusekofta | Mindfront | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | the younger one |
 | Jeans, straight leg | Elvaerwyn | [CC BY](https://creativecommons.org/licenses/by/4.0/) | the younger one |
 | Comfortable sneakers | punkduck | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | both |
+| Male classic jeans | punkduck | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | one of the people beside the coast road |
+| Hooded sweat jacket | Elvaerwyn | [CC BY](https://creativecommons.org/licenses/by/4.0/) | the same one |
+| Cardigan, long, open front | Mindfront | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | another of them |
+
+The people beside the coast road are made the same way as the two in the car. Everything else they wear comes from MakeHuman's own collection (CC0). The bus shelter, the road sign, the barrier, the rag and the lighthouse were modelled for this game (`tools/things/make.py`).
 
 All of them were cut down to what can be seen in a car, and their colours painted onto one picture.
 
 ## Typeface
 
-[Overpass](https://overpassfont.org), SIL Open Font License 1.1.
+[Overpass](https://overpassfont.org), SIL Open Font License 1.1. Copyright 2021 The Overpass Project Authors. The road signs in the game are written with outlines taken from it (`src/game/letters.json`).
 
 ## Inside the 240Z
 

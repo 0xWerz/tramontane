@@ -3,7 +3,7 @@
  * Nothing is lost: what comes out is what went in, byte for byte. The build does it (vite.config.ts), the game undoes it (assets.ts).
  * Layout: magic, length, then for each block of 256 KB one byte saying how it was done, then the blocks.
  */
-const MAGIC = 0x31544c50, BLOCK = 1 << 18, WAYS = [0, 4, 24, 28, 1] /* bytes in a row of the table; 0 = left alone, 1 = whole 32-bit numbers, as in lists of corners */;
+const MAGIC = 0x31544c50, BLOCK = 1 << 18, WAYS = [0, 4, 24, 28, 1, 20] /* bytes in a row of the table; 0 = left alone, 1 = whole 32-bit numbers, as in lists of corners */;
 function lay(a: Uint8Array, way: number) {
   const s = WAYS[way], o = new Uint8Array(a.length); if (!s) { o.set(a); return o; } let k = 0;
   if (s === 1) { const n = a.length >> 2; let was = 0; for (let i = 0; i < n; i++) { const w = a[i * 4] | a[i * 4 + 1] << 8 | a[i * 4 + 2] << 16 | a[i * 4 + 3] << 24, d = (w - was) | 0, z = d << 1 ^ d >> 31; was = w; for (let c = 0; c < 4; c++) o[c * n + i] = z >>> c * 8; } o.set(a.subarray(n * 4), n * 4); return o; }
