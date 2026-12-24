@@ -12,4 +12,4 @@ export const LOOKS: Record<string, Look> = {
   low: { name: 'Low', scale: .55, live: .5, small: true, set: { card: 3, idle: 2, lite: 1, mid: 24, hill: 1, side: 1, far: 65, grass: .32, reach: 85, fade: 55, detail: .5, shadow: 4, fog: 8, ao: 1, ssr: 0, lean: 1 } },
   lowest: { name: 'Lowest', scale: .4, live: .25, small: true, set: { card: 3, idle: 2, lite: 1, mid: 24, hill: 1, side: 1, far: 65, grass: .16, reach: 50, fade: 30, detail: .35, shadow: 3, fog: 6, ao: 0, ssr: 0, lean: 1 } } };
 /** What the textures were actually loaded as, so the settings can say when a reload would change them. */
-export const loaded = { small: false };
+export const loaded = { small: false, /** Packed into blocks, a quarter of the memory: every mode but Maximum. */ tight: false };
